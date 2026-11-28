@@ -72,6 +72,30 @@ def test_saturated_pixels_are_reported(qtbot):
     assert "5.0%" in view.saturation_label.text()
 
 
+def test_uint16_saturation_triggers_at_hardware_ceiling_for_sum_binning(qtbot):
+    hub = FrameHub()
+    view = _view(qtbot, hub)
+    image = np.full((10, 10), 65499, np.uint16)
+    image[0, 0] = 65507
+    image[0, 1] = 65520
+    image[0, 2] = 65535
+    _publish(hub, "gcamp", image, 1)
+    view.refresh()
+    assert view.saturated_fraction == pytest.approx(0.03)
+    assert "3.0%" in view.saturation_label.text()
+
+
+def test_uint8_saturation_still_triggers_only_at_255(qtbot):
+    hub = FrameHub()
+    view = _view(qtbot, hub)
+    image = np.full((10, 10), 254, np.uint8)
+    image[0, :5] = 255
+    _publish(hub, "gcamp", image, 1)
+    view.refresh()
+    assert view.saturated_fraction == pytest.approx(0.05)
+    assert "5.0%" in view.saturation_label.text()
+
+
 def test_double_click_asks_to_centre_that_pixel(qtbot):
     hub = FrameHub()
     view = _view(qtbot, hub)

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from wormspy.core.frames import saturation_ceiling
 from wormspy.reader import Recording
 
 DEFAULT_FPS = 10.0
@@ -251,6 +252,7 @@ def compute_calcium_stats(
     sample0 = stack[int(chosen[0])] if stack is not None else src[int(data.frame_index[chosen[0]])]
     dtype = sample0.dtype
     dtype_max = float(np.iinfo(dtype).max) if np.issubdtype(dtype, np.integer) else 1.0
+    sat_ceiling = saturation_ceiling(dtype) if np.issubdtype(dtype, np.integer) else 1
     step_y = 4 if sample0.shape[0] >= 16 else 1
     step_x = 4 if sample0.shape[1] >= 16 else 1
 
@@ -276,7 +278,7 @@ def compute_calcium_stats(
         sample_p999[out_i] = float(np.percentile(flat, 99.9))
         obs_max = max(obs_max, float(img.max()))
         if np.issubdtype(dtype, np.integer):
-            sat_pixels += int(np.count_nonzero(sub >= dtype_max))
+            sat_pixels += int(np.count_nonzero(sub >= sat_ceiling))
         total_pixels += int(flat.size)
 
     pooled = np.concatenate(all_samples)

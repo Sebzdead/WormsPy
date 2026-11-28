@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from wormspy.core.frames import FrameHub
+from wormspy.core.frames import FrameHub, saturation_ceiling
 from wormspy.ui import theme
 
 pg.setConfigOptions(imageAxisOrder="row-major", antialias=True)
@@ -257,7 +257,7 @@ class LiveView(QWidget):
 
     def _update_saturation(self) -> None:
         if np.issubdtype(self.image.dtype, np.integer):
-            self.saturated_fraction = float(np.mean(self.image >= np.iinfo(self.image.dtype).max))
+            self.saturated_fraction = float(np.mean(self.image >= saturation_ceiling(self.image.dtype)))
         text = f"saturated {self.saturated_fraction:.1%}" if self.saturated_fraction > 0 else ""
         self.saturation_label.setText(text)
 

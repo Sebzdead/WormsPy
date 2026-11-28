@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+import tifffile
 
 from tests.test_reader import _record
 from wormspy.reader import open_recording
@@ -90,3 +91,21 @@ def test_compute_calcium_stats_handles_all_dropped_frames_without_warning(tmp_pa
     assert stats is not None and stats.sampled_frames == 0
     assert stats.dropped_pct == 100.0
     rec.close()
+
+
+def test_compute_calcium_stats_detects_uint16_hardware_ceiling_saturation(tmp_path):
+    rec_dir = _record(tmp_path, first=0, count=2)
+    # 24x32 subsampled by 4 gives 6x8 = 48 sampled pixels per frame (96 total).
+    stack = np.full((2, 24, 32), 65499, dtype=np.uint16)
+    stack[:, 0, 0] = 65507
+    stack[:, 0, 4] = 65520
+    tifffile.imwrite(rec_dir / "gcamp.tif", stack)
+    rec = open_recording(rec_dir)
+    try:
+        rd = ReviewData(rec)
+        stats = compute_calcium_stats(rec, rd)
+        assert stats is not None
+        assert stats.max_val == 65520.0
+        assert stats.saturated_pct == pytest.approx(100.0 * 4.0 / 96.0)
+    finally:
+        rec.close()

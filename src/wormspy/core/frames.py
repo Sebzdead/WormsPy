@@ -3,6 +3,22 @@ from dataclasses import dataclass
 
 import numpy as np
 
+UINT16_SATURATION_CEILING = 65500
+
+
+def saturation_ceiling(dtype: np.dtype | type[np.generic]) -> int:
+    """Pixel value at or above which integer frames are considered saturated.
+
+    Spinnaker 16-bit cameras in 2x2 sum binning clip around 65507 rather than
+    65535, and 12-bit MSB-aligned formats max at 65520. Using 65500 for uint16
+    catches all of them while leaving uint8 and other integer dtypes at their
+    dtype maximum.
+    """
+    resolved = np.dtype(dtype)
+    if resolved == np.dtype(np.uint16):
+        return UINT16_SATURATION_CEILING
+    return int(np.iinfo(resolved).max)
+
 
 @dataclass
 class Frame:
