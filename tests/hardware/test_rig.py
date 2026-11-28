@@ -150,3 +150,43 @@ serial = "23251773"
     assert rig2.overview_camera is None
     assert any("overview" in w.lower() for w in rig2.warnings)
     rig2.close()
+
+
+def test_software_trigger_mode_triggers_both_cameras_and_warns(tmp_path):
+    import time
+    from dataclasses import replace
+
+    path = tmp_path / "rig.toml"
+    path.write_text("""
+[cameras]
+fps = 50
+trigger_mode = "software"
+[cameras.clock]
+serial = "21000001"
+exposure_us = 5000
+[cameras.follower]
+serial = "21000002"
+exposure_us = 5000
+""")
+    cfg = load_config(path)
+    clock = FakeCamera("21000001", shape=(120, 192), dtype=np.uint16)
+    follower = FakeCamera("21000002", shape=(120, 192), dtype=np.uint8)
+    rig = open_rig(cfg, pyspin=FakePySpin([clock, follower]),
+                   stage_connector=lambda _: NullStage())
+    assert clock.written("TriggerSource") == ["TriggerSource_Software"]
+    assert follower.written("TriggerSource") == ["TriggerSource_Software"]
+    assert any("software-trigger" in w.lower() for w in rig.warnings)
+
+    rig.start()
+    time.sleep(0.08)
+    rig.stop()
+    assert len(clock.written("TriggerSoftware")) >= 2
+    assert len(follower.written("TriggerSoftware")) >= 2
+
+    clock.log.clear()
+    new_settings = replace(rig.settings, fps=20, clock_exposure_us=10_000)
+    rig.apply_settings(new_settings)
+    assert rig.fps == 20
+    assert clock.written("AcquisitionFrameRate") == []
+    assert clock.written("ExposureTime") == [10_000.0]
+    rig.close()

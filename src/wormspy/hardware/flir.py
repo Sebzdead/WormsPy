@@ -85,10 +85,60 @@ class FlirCamera(Camera):
         except (HardwareError, AttributeError):
             pass
 
+    def _nodemap(self):
+        get_nm = getattr(self._cam, "GetNodeMap", None)
+        return get_nm() if callable(get_nm) else None
+
+    def _set_nodemap_bool(self, name: str, value: bool) -> bool:
+        nm = self._nodemap()
+        if nm is None:
+            return False
+        node = nm.GetNode(name)
+        if node is not None and self._ps.IsAvailable(node) and self._ps.IsWritable(node):
+            self._ps.CBooleanPtr(node).SetValue(value)
+            return True
+        return False
+
+    def _set_nodemap_enum(self, name: str, entry_name: str) -> bool:
+        nm = self._nodemap()
+        if nm is None:
+            return False
+        node = nm.GetNode(name)
+        if node is not None and self._ps.IsAvailable(node) and self._ps.IsWritable(node):
+            en = self._ps.CEnumerationPtr(node)
+            entry = en.GetEntryByName(entry_name)
+            if entry is not None and self._ps.IsAvailable(entry) and self._ps.IsReadable(entry):
+                en.SetIntValue(entry.GetValue())
+                return True
+        return False
+
+    def _get_nodemap_int(self, name: str) -> int | None:
+        nm = self._nodemap()
+        if nm is None:
+            return None
+        node = nm.GetNode(name)
+        if node is not None and self._ps.IsAvailable(node) and self._ps.IsReadable(node):
+            return int(self._ps.CIntegerPtr(node).GetValue())
+        return None
+
+    def _set_frame_rate_enable(self, enabled: bool, required: bool = False) -> None:
+        """Blackfly S uses AcquisitionFrameRateEnable; Gen1 Blackfly uses ...Enabled."""
+        try:
+            self._set("AcquisitionFrameRateEnable", enabled)
+        except (HardwareError, AttributeError):
+            if self._set_nodemap_bool("AcquisitionFrameRateEnabled", enabled):
+                return
+            try:
+                self._set("AcquisitionFrameRateEnabled", enabled)
+            except (HardwareError, AttributeError):
+                if required:
+                    raise
+
     def _reset_roi(self) -> None:
-        """Clear any leftover ROI or binning (e.g. from SpinView) before sizing buffers."""
-        for node, val in (("BinningHorizontal", 1), ("BinningVertical", 1),
-                          ("OffsetX", 0), ("OffsetY", 0)):
+        """Clear any leftover ROI, apply configured binning, then size to full sensor."""
+        binning = self.config.binning
+        for node, val in (("OffsetX", 0), ("OffsetY", 0),
+                          ("BinningHorizontal", binning), ("BinningVertical", binning)):
             self._try_set(node, val)
         for axis in ("Width", "Height"):
             try:
@@ -104,7 +154,7 @@ class FlirCamera(Camera):
         self._set("TriggerMode", "Off")
         # Disable frame rate limiting before writing ExposureTime so a retained high rate
         # from SpinView or an earlier run cannot reject the configured exposure.
-        self._try_set("AcquisitionFrameRateEnable", False)
+        self._set_frame_rate_enable(False, required=False)
         self._reset_roi()
         self._set("AcquisitionMode", "Continuous")
         self._set("PixelFormat", c.pixel_format)
@@ -113,9 +163,14 @@ class FlirCamera(Camera):
         self._set("GainAuto", "Off")
         self._set("Gain", float(c.gain_db))
         self._set("ChunkModeActive", True)
-        for chunk in ("FrameID", "Timestamp"):
-            self._set("ChunkSelector", chunk)
-            self._set("ChunkEnable", True)
+        try:
+            self._set("ChunkSelector", "FrameID")
+        except (HardwareError, AttributeError):
+            if not self._set_nodemap_enum("ChunkSelector", "FrameCounter"):
+                self._set("ChunkSelector", "FrameCounter")
+        self._set("ChunkEnable", True)
+        self._set("ChunkSelector", "Timestamp")
+        self._set("ChunkEnable", True)
         self._set("TLStream.StreamBufferHandlingMode", "OldestFirst")
         self._set("TLStream.StreamBufferCountMode", "Manual")
         self._set("TLStream.StreamBufferCountManual", STREAM_BUFFERS)
@@ -123,7 +178,7 @@ class FlirCamera(Camera):
     def configure_as_clock(self, fps: float, output_line: str) -> None:
         """Free-run at `fps` and put ExposureActive on `output_line`."""
         self._set("TriggerMode", "Off")
-        self._set("AcquisitionFrameRateEnable", True)
+        self._set_frame_rate_enable(True, required=True)
         self._set("AcquisitionFrameRate", float(fps))
         self._set("LineSelector", output_line)
         self._set("LineMode", "Output")
@@ -133,17 +188,36 @@ class FlirCamera(Camera):
     def configure_as_follower(self, trigger_line: str) -> None:
         """Expose once per rising edge on `trigger_line`, with this camera's own exposure."""
         self._set("TriggerMode", "Off")          # the trigger source can only change while off
-        self._try_set("AcquisitionFrameRateEnable", False)
+        self._set_frame_rate_enable(False, required=False)
         self._set("TriggerSelector", "FrameStart")
         self._set("TriggerSource", trigger_line)
         self._set("TriggerActivation", "RisingEdge")
-        self._set("TriggerOverlap", "ReadOut")   # accept the next trigger during readout
+        self._try_set("TriggerOverlap", "ReadOut")  # accept the next trigger during readout
         self._set("TriggerMode", "On")
+
+    def configure_as_software_trigger(self) -> None:
+        """Expose once per TriggerSoftware command (used when no GPIO cable is present)."""
+        self._set("TriggerMode", "Off")
+        self._set_frame_rate_enable(False, required=False)
+        self._set("TriggerSelector", "FrameStart")
+        self._set("TriggerSource", "Software")
+        self._try_set("TriggerOverlap", "ReadOut")
+        self._set("TriggerMode", "On")
+
+    def software_trigger(self) -> None:
+        """Fire a single software trigger without taking `_lock` (read() holds it while waiting)."""
+        if not self._streaming or self._cam is None:
+            return
+        try:
+            self._cam.TriggerSoftware.Execute()
+        except AttributeError:
+            node = self._cam.GetNodeMap().GetNode("TriggerSoftware")
+            self._ps.CCommandPtr(node).Execute()
 
     def configure_as_overview(self, fps: float) -> None:
         """Free-run at `fps` with NewestOnly buffering for the global-view overview camera."""
         self._set("TriggerMode", "Off")
-        self._set("AcquisitionFrameRateEnable", True)
+        self._set_frame_rate_enable(True, required=True)
         self._set("AcquisitionFrameRate", float(fps))
         self._set("TLStream.StreamBufferHandlingMode", "NewestOnly")
         self._set("TLStream.StreamBufferCountManual", 4)
@@ -214,7 +288,11 @@ class FlirCamera(Camera):
         try:
             before = self._clock()
             self._cam.TimestampLatch.Execute()
-            device_ns = int(self._cam.TimestampLatchValue.GetValue())
+            try:
+                device_ns = int(self._cam.TimestampLatchValue.GetValue())
+            except (self._ps.SpinnakerException, AttributeError, TypeError):
+                val = self._get_nodemap_int("Timestamp")
+                device_ns = int(self._cam.Timestamp.GetValue()) if val is None else val
             after = self._clock()
         except (self._ps.SpinnakerException, AttributeError, TypeError):
             self._offset_s = None                # fall back to the host time at read

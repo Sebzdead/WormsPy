@@ -6,6 +6,7 @@ what to fix. A missing stage is not: the app runs with a NullStage and reports w
 `warnings`, so imaging still works while the stage is being sorted out.
 """
 
+import threading
 import time
 from collections.abc import Callable
 
@@ -29,10 +30,22 @@ class HardwareRig:
         self.fps = cameras.fps
         self.settings = cameras.settings
         self.stage = stage
-        self.warnings = warnings
         self._closers = closers
-        clock.configure_as_clock(cameras.fps, cameras.clock_output_line)
-        follower.configure_as_follower(cameras.follower_trigger_line)
+        self._trigger_mode = cameras.trigger_mode
+        self._pacer_stop = threading.Event()
+        self._pacer_thread: threading.Thread | None = None
+        if self._trigger_mode == "software":
+            clock.configure_as_software_trigger()
+            follower.configure_as_software_trigger()
+            self.warnings = (
+                *warnings,
+                ("Cameras running in software-trigger mode (no GPIO cable); frame sync is "
+                 "~1-2 ms instead of hardware-locked."),
+            )
+        else:
+            self.warnings = warnings
+            clock.configure_as_clock(cameras.fps, cameras.clock_output_line)
+            follower.configure_as_follower(cameras.follower_trigger_line)
 
     def apply_settings(self, settings: CameraSettings) -> None:
         """New frame rate, exposures and gains. Call only while stopped.
@@ -45,7 +58,9 @@ class HardwareRig:
             self.clock_camera.set_exposure(settings.clock_exposure_us, settings.clock_gain_db)
             self.follower_camera.set_exposure(settings.follower_exposure_us,
                                               settings.follower_gain_db)
-        if settings.fps > self.fps:
+        if self._trigger_mode == "software":
+            exposures()
+        elif settings.fps > self.fps:
             exposures()
             self.clock_camera.set_frame_rate(settings.fps)
         else:
@@ -64,8 +79,31 @@ class HardwareRig:
         except Exception:
             self.follower_camera.end()
             raise
+        if self._trigger_mode == "software":
+            self._pacer_stop.clear()
+            self._pacer_thread = threading.Thread(
+                target=self._run_software_pacer, name="software-trigger-pacer", daemon=True)
+            self._pacer_thread.start()
+
+    def _run_software_pacer(self) -> None:
+        next_t = time.monotonic()
+        while not self._pacer_stop.is_set():
+            try:
+                self.clock_camera.software_trigger()
+                self.follower_camera.software_trigger()
+            except Exception:
+                if self._pacer_stop.is_set():
+                    return
+                raise
+            next_t += 1.0 / self.fps
+            self._pacer_stop.wait(max(0.0, next_t - time.monotonic()))
 
     def stop(self) -> None:
+        if self._pacer_thread is not None:
+            self._pacer_stop.set()
+            if self._pacer_thread is not threading.current_thread():
+                self._pacer_thread.join()
+            self._pacer_thread = None
         self.clock_camera.end()        # no more triggers, then the follower
         self.follower_camera.end()
 

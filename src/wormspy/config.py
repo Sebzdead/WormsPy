@@ -37,6 +37,7 @@ class StageConfig:
 
 ROLES = ("fluorescence", "behaviour")
 PIXEL_FORMATS = ("Mono8", "Mono16")
+TRIGGER_MODES = ("hardware", "software")
 
 
 @dataclass(frozen=True)
@@ -47,17 +48,21 @@ class CameraConfig:
     exposure_us: float
     gain_db: float = 0.0
     serial: str = ""           # FLIR serial number (printed on the camera / SpinView)
+    binning: int = 1           # symmetric sensor binning (1 = full resolution, 2 = 2x2)
 
 
 @dataclass(frozen=True)
 class CamerasConfig:
     """The two FLIR cameras (ADR 0006): the clock camera free-runs at `fps` and drives the
-    follower's trigger input through a GPIO cable."""
+    follower's trigger input through a GPIO cable (or both run via software trigger)."""
     fps: float = 10.0
     clock: CameraConfig = field(default_factory=lambda: CameraConfig(
-        name="gcamp", role="fluorescence", pixel_format="Mono16", exposure_us=14_000.0))
+        name="gcamp", role="fluorescence", pixel_format="Mono16", exposure_us=14_000.0,
+        binning=2))
     follower: CameraConfig = field(default_factory=lambda: CameraConfig(
-        name="brightfield", role="behaviour", pixel_format="Mono8", exposure_us=5_000.0))
+        name="brightfield", role="behaviour", pixel_format="Mono8", exposure_us=5_000.0,
+        binning=1))
+    trigger_mode: str = "hardware"
     clock_output_line: str = "Line2"        # carries the clock camera's ExposureActive
     follower_trigger_line: str = "Line3"    # the follower's trigger input
 
@@ -164,6 +169,8 @@ def _camera(raw: dict, default: CameraConfig, key: str, fps: float) -> CameraCon
     if unknown:
         raise ConfigError(f"{key}: unknown key(s) {sorted(unknown)}")
     camera = dataclasses.replace(default, **raw)
+    if isinstance(camera.binning, bool) or not isinstance(camera.binning, int) or camera.binning < 1:
+        raise ConfigError(f"{key}.binning must be a positive integer, not {camera.binning!r}")
     camera = dataclasses.replace(camera, exposure_us=float(camera.exposure_us),
                                  gain_db=float(camera.gain_db), serial=str(camera.serial))
     if camera.role not in ROLES:
@@ -186,6 +193,10 @@ def _cameras(raw: dict) -> CamerasConfig:
     fps = float(raw.get("fps", defaults.fps))
     if fps <= 0:
         raise ConfigError("cameras.fps must be positive")
+    trigger_mode = str(raw.get("trigger_mode", defaults.trigger_mode))
+    if trigger_mode not in TRIGGER_MODES:
+        raise ConfigError(f"cameras.trigger_mode must be one of {list(TRIGGER_MODES)}, "
+                          f"not {trigger_mode!r}")
     clock = _camera(raw.get("clock", {}), defaults.clock, "cameras.clock", fps)
     follower = _camera(raw.get("follower", {}), defaults.follower, "cameras.follower", fps)
     if clock.name == follower.name:
@@ -194,6 +205,7 @@ def _cameras(raw: dict) -> CamerasConfig:
         raise ConfigError("cameras: clock and follower have the same serial number")
     cameras = CamerasConfig(
         fps=fps, clock=clock, follower=follower,
+        trigger_mode=trigger_mode,
         clock_output_line=str(raw.get("clock_output_line", defaults.clock_output_line)),
         follower_trigger_line=str(raw.get("follower_trigger_line",
                                           defaults.follower_trigger_line)))

@@ -82,36 +82,47 @@ def test_a_missing_config_file_means_all_defaults(tmp_path):
 def test_camera_defaults_match_the_reference_rig(tmp_path):
     cameras = load_config(_write(tmp_path, "")).cameras
     assert cameras.fps == 10
+    assert cameras.trigger_mode == "hardware"
     assert (cameras.clock.name, cameras.clock.role, cameras.clock.pixel_format) == (
         "gcamp", "fluorescence", "Mono16")
-    assert cameras.clock.exposure_us == 14_000
+    assert cameras.clock.exposure_us == 14_000 and cameras.clock.binning == 2
     assert (cameras.follower.name, cameras.follower.role) == ("brightfield", "behaviour")
+    assert cameras.follower.binning == 1
 
 
 def test_camera_settings_are_read_from_the_file(tmp_path):
     cameras = load_config(_write(tmp_path, """
 [cameras]
 fps = 20
+trigger_mode = "software"
 [cameras.clock]
 serial = "21000001"
 exposure_us = 30000
+binning = 1
 [cameras.follower]
 serial = 21000002
 name = "bf"
+binning = 2
 """)).cameras
-    assert cameras.fps == 20
+    assert cameras.fps == 20 and cameras.trigger_mode == "software"
     assert cameras.clock.serial == "21000001" and cameras.clock.exposure_us == 30_000
+    assert cameras.clock.binning == 1
     assert cameras.follower.serial == "21000002" and cameras.follower.name == "bf"
+    assert cameras.follower.binning == 2
 
 
 @pytest.mark.parametrize(("text", "message"), [
     ("[cameras.clock]\nexposure_us = 99000", "exposure_us"),
     ("[cameras.clock]\npixel_format = 'Mono8'", "Mono16"),
+    ("[cameras.clock]\nbinning = 0", "binning"),
+    ("[cameras.clock]\nbinning = true", "binning"),
+    ("[cameras.clock]\nbinning = 1.5", "binning"),
     ("[cameras.follower]\nrole = 'calcium'", "role"),
     ("[cameras.follower]\nname = 'gcamp'", "different names"),
     ("[cameras.clock]\nserial='1'\n[cameras.follower]\nserial='1'", "same serial"),
     ("[cameras.clock]\nexposure = 5", "unknown key"),
     ("[cameras]\nfps = 0", "fps"),
+    ("[cameras]\ntrigger_mode = 'free_run'", "trigger_mode"),
 ])
 def test_bad_camera_settings_are_rejected_by_name(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):

@@ -168,12 +168,58 @@ def test_frame_rate_limit_is_disabled_and_roi_reset_before_exposure():
     names = [name for name, _ in cam.log]
     assert names.index("AcquisitionFrameRateEnable") < names.index("ExposureTime")
     assert cam.written("AcquisitionFrameRateEnable")[0] is False
-    assert cam.written("BinningHorizontal") == [1]
-    assert cam.written("BinningVertical") == [1]
+    assert cam.written("BinningHorizontal") == [2]
+    assert cam.written("BinningVertical") == [2]
     assert cam.written("OffsetX") == [0]
     assert cam.written("OffsetY") == [0]
     assert cam.written("Width") == [1920] and cam.written("Height") == [1200]
     assert names.index("Width") < names.index("ExposureTime")
+
+    _, follower_cam = _camera(FOLLOWER)
+    assert follower_cam.written("BinningHorizontal") == [1]
+    assert follower_cam.written("BinningVertical") == [1]
+
+
+def test_configure_as_software_trigger_and_fire():
+    camera, cam = _camera(FOLLOWER)
+    camera.configure_as_software_trigger()
+    assert cam.written("TriggerSource") == ["TriggerSource_Software"]
+    assert cam.written("TriggerMode")[-1] == "TriggerMode_On"
+    camera.software_trigger()  # ignored while not streaming
+    assert cam.written("TriggerSoftware") == []
+    camera.begin()
+    camera.software_trigger()
+    assert cam.written("TriggerSoftware") == ["execute"]
+    camera.end()
+
+
+def test_gen1_blackfly_fallbacks():
+    cam = FakeCamera("22542341", dtype=np.uint8)
+    cam.AcquisitionFrameRateEnable.SetValue = lambda _v: (_ for _ in ()).throw(
+        SpinnakerException("unavailable"))
+    cam.TriggerOverlap.SetValue = lambda _v: (_ for _ in ()).throw(
+        SpinnakerException("unavailable"))
+    orig_chunk_set = cam.ChunkSelector.SetValue
+
+    def chunk_set(val):
+        if val == "ChunkSelector_FrameID":
+            raise SpinnakerException("FrameID unsupported")
+        orig_chunk_set(val)
+
+    cam.ChunkSelector.SetValue = chunk_set
+    cam.TimestampLatchValue.GetValue = lambda: (_ for _ in ()).throw(
+        SpinnakerException("TimestampLatchValue unavailable"))
+    cam.Timestamp.value = 2_000_000_000
+
+    camera = FlirCamera(cam, FakePySpin(), FOLLOWER, clock=Clock(50.0))
+    assert cam.written("AcquisitionFrameRateEnabled")[0] is False
+    assert cam.written("ChunkSelector") == ["ChunkSelector_FrameCounter", "ChunkSelector_Timestamp"]
+    camera.configure_as_follower("Line0")
+    assert cam.written("TriggerSource") == ["TriggerSource_Line0"]
+    camera.begin()
+    cam.push(0, 2_100_000_000)
+    frame = camera.read()
+    assert frame.capture_ts == pytest.approx(50.1 + 0.0025)
 
 
 def test_failed_configuration_deinitialises_camera_so_system_closes_cleanly():
