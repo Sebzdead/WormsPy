@@ -296,7 +296,12 @@ class Executor:
             self._store.dispatch(E.CalibrationFailed(reason=str(exc)))
             return
         if self._calibration_path is not None:
-            calibration.save(self._calibration_path)
+            try:
+                calibration.save(self._calibration_path)
+            except OSError as exc:
+                self._store.dispatch(E.CalibrationFailed(
+                    reason=f"Could not save {self._calibration_path}: {exc}"))
+                return
         self._calibration = calibration
         self._store.dispatch(E.CalibrationCompleted(residual_px=calibration.residuals()))
         self._report_registration()

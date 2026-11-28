@@ -24,8 +24,14 @@ class FakeAxis:
         assert unit is Units.LENGTH_MICROMETRES
         return self.position_um
 
-    def move_absolute(self, position, unit=Units.NATIVE, wait_until_idle=True):
-        self.calls.append(("move_absolute", position, unit, wait_until_idle))
+    def move_absolute(self, position, unit=Units.NATIVE, wait_until_idle=True,
+                      velocity=0, velocity_unit=Units.NATIVE,
+                      acceleration=0, acceleration_unit=Units.NATIVE):
+        if velocity == 0 and acceleration == 0:
+            self.calls.append(("move_absolute", position, unit, wait_until_idle))
+        else:
+            self.calls.append(("move_absolute_smooth", position, unit, wait_until_idle,
+                               velocity, velocity_unit, acceleration, acceleration_unit))
 
     def move_velocity(self, velocity, unit=Units.NATIVE):
         self.calls.append(("move_velocity", velocity, unit))
@@ -138,3 +144,19 @@ def test_connect_closes_already_opened_port_when_second_port_or_detect_fails(mon
     with pytest.raises(RuntimeError, match="Expected 2 XY devices"):
         ZaberStage.connect("COM6", "COM3", SAFE, 2000.0)
     assert len(opened) == 2 and all(c.closed for c in opened)
+
+
+def test_smooth_absolute_moves_pass_capped_velocity_and_acceleration():
+    stage, axes = _stage(max_speed=500.0)
+    assert stage.move_absolute_smooth_um("x", 60_000.0, velocity_um_s=800.0,
+                                         acceleration_um_s2=600.0) is True
+    assert axes["x"].calls[-1] == (
+        "move_absolute_smooth",
+        49_000.0,
+        Units.LENGTH_MICROMETRES,
+        False,
+        500.0,
+        Units.VELOCITY_MICROMETRES_PER_SECOND,
+        600.0,
+        Units.ACCELERATION_MICROMETRES_PER_SECOND_SQUARED,
+    )

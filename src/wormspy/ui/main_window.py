@@ -11,11 +11,13 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -37,43 +39,111 @@ class StatusInfo:
 
 
 class AlarmBar(QFrame):
-    """One row per active alarm, each with an Acknowledge button. Hidden when all is well."""
+    """Right-hand scrollable alarm checklist; each alarm can be checked off individually."""
 
-    def __init__(self, bridge: StateBridge) -> None:
-        super().__init__()
+    PANEL_WIDTH = 300
+
+    def __init__(self, bridge: StateBridge, parent: QWidget | None = None,
+                 on_changed: Callable[[], None] | None = None) -> None:
+        super().__init__(parent)
         self._bridge = bridge
-        self.setStyleSheet(f"AlarmBar {{ background: {theme.RED_BG}; border: 1px solid"
-                           f" {theme.RED_DIM}; border-radius: 8px; }} QLabel {{ color:"
-                           f" {theme.RED}; font-weight: 600; }}")
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(14, 6, 8, 6)
-        self._rows: list[tuple[QLabel, QPushButton]] = []
+        self._on_changed = on_changed
+        self._state = bridge.state
+        self.setStyleSheet(
+            f"AlarmBar {{ background: rgba(54, 23, 25, 235); border: 1px solid {theme.RED_DIM};"
+            f" border-radius: 8px; }}"
+            f" AlarmBar QScrollArea, AlarmBar QWidget#alarmList {{ background: transparent; }}"
+            f" AlarmBar QLabel#alarmTitle {{ color: {theme.RED}; font-size: 10px; font-weight: 700;"
+            f" letter-spacing: 1.5px; }}"
+            f" AlarmBar QLabel {{ color: {theme.RED}; font-weight: 600; }}"
+            f" AlarmBar QCheckBox::indicator:checked {{ background: {theme.RED};"
+            f" border-color: {theme.RED}; }}")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 8, 10, 8)
+        outer.setSpacing(6)
+
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        self._title = QLabel("ALARMS")
+        self._title.setObjectName("alarmTitle")
+        self.clear_all_button = QPushButton("Clear all")
+        self.clear_all_button.setStyleSheet("padding: 2px 8px; min-height: 16px; font-size: 11px;")
+        self.clear_all_button.clicked.connect(self._clear_all)
+        header.addWidget(self._title, 1)
+        header.addWidget(self.clear_all_button)
+        outer.addLayout(header)
+
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list = QWidget()
+        self._list.setObjectName("alarmList")
+        self._rows_layout = QVBoxLayout(self._list)
+        self._rows_layout.setContentsMargins(0, 0, 0, 0)
+        self._rows_layout.setSpacing(6)
+        self._rows_layout.addStretch(1)
+        self._scroll.setWidget(self._list)
+        outer.addWidget(self._scroll, 1)
+
+        self._rows: list[tuple[QLabel, QCheckBox]] = []
         bridge.state_changed.connect(self.render)
         self.render(bridge.state)
 
+    def _clear_all(self) -> None:
+        for alarm in tuple(self._state.alarms):
+            self._bridge.dispatch(C.AcknowledgeAlarm(kind=alarm.kind))
+
     def render(self, state: AppState) -> None:
-        for label, button in self._rows:
-            label.parentWidget().deleteLater()
+        self._state = state
+        for label, check in self._rows:
+            row = label.parentWidget()
+            self._rows_layout.removeWidget(row)
+            row.setParent(None)
+            row.deleteLater()
         self._rows = []
+        self._title.setText(f"ALARMS ({len(state.alarms)})" if state.alarms else "ALARMS")
+        self.clear_all_button.setVisible(len(state.alarms) > 1)
         for alarm in state.alarms:
             row = QWidget()
             line = QHBoxLayout(row)
             line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(8)
+            check = QCheckBox()
+            check.setFixedSize(check.sizeHint())
+            check.setToolTip("Check off to acknowledge")
+            check.clicked.connect(lambda _=False, kind=alarm.kind:
+                                  self._bridge.dispatch(C.AcknowledgeAlarm(kind=kind)))
             label = QLabel(alarm.message)
-            button = QPushButton("Acknowledge")
-            button.clicked.connect(lambda _=False, kind=alarm.kind:
-                                   self._bridge.dispatch(C.AcknowledgeAlarm(kind=kind)))
+            label.setWordWrap(True)
+            line.addWidget(check, 0, Qt.AlignmentFlag.AlignTop)
             line.addWidget(label, 1)
-            line.addWidget(button)
-            self._layout.addWidget(row)
-            self._rows.append((label, button))
+            self._rows_layout.insertWidget(self._rows_layout.count() - 1, row)
+            self._rows.append((label, check))
         self.setHidden(not state.alarms)
+        if self._on_changed is not None:
+            self._on_changed()
+
+    def preferred_height(self, width: int | None = None) -> int:
+        """Height needed to display the header and current alarm rows cleanly."""
+        w = self.PANEL_WIDTH if width is None else width
+        text_w = max(120, w - 50)
+        rows_h = 0
+        for label, check in self._rows:
+            lh = label.heightForWidth(text_w)
+            if lh <= 0:
+                lh = label.sizeHint().height()
+            rows_h += max(check.sizeHint().height(), lh)
+        if len(self._rows) > 1:
+            rows_h += (len(self._rows) - 1) * self._rows_layout.spacing()
+        header_h = max(self._title.sizeHint().height(), self.clear_all_button.sizeHint().height())
+        return 22 + header_h + rows_h
 
     def messages(self) -> list[str]:
         return [label.text() for label, _ in self._rows]
 
-    def acknowledge_buttons(self) -> list[QPushButton]:
-        return [button for _, button in self._rows]
+    def acknowledge_buttons(self) -> list[QCheckBox]:
+        return [check for _, check in self._rows]
 
 
 MARGIN = 12
@@ -220,7 +290,6 @@ class MainWindow(QMainWindow):
         self.xyz_label = self.header.xyz_label
         self.fps_label = self.header.fps_label
         self.disk_label = self.header.disk_label
-        self.alarm_bar = AlarmBar(bridge)
         self.controls = ControlPanel(bridge, camera_labels, channel_sources=channel_sources)
 
         feeds = QHBoxLayout()
@@ -235,10 +304,10 @@ class MainWindow(QMainWindow):
         self._column.setContentsMargins(MARGIN, 8, MARGIN, MARGIN)
         self._column.setSpacing(8)
         self._column.addWidget(self.header)
-        self._column.addWidget(self.alarm_bar)
         self._column.addLayout(feeds)
         self._column.addWidget(self.controls)
         self._column.addStretch(1)
+        self.alarm_bar = AlarmBar(bridge, parent=central, on_changed=self._position_alarm_panel)
         self.setCentralWidget(central)
         self._fitted_for = None
         bridge.rejected.connect(lambda reason: self.statusBar().showMessage(reason, 6000))
@@ -269,24 +338,45 @@ class MainWindow(QMainWindow):
     def _fit_feeds(self, force: bool = False) -> None:
         """Size both feeds to exactly their camera aspect, as large as the window allows:
         the full width if there is height to spare, otherwise the height left over after the
-        header, alarms, view toolbars and control cards."""
+        header, view toolbars and control cards."""
         central = self.centralWidget()
-        key = (central.width(), central.height(), self.alarm_bar.isHidden(),
+        key = (central.width(), central.height(),
                tuple(view.aspect for view in self._views))
         if key == self._fitted_for and not force:
+            self._position_alarm_panel()
             return
         self._fitted_for = key
         width = central.width() - 2 * MARGIN - FEED_GAP
         spacing = self._column.spacing()
         others = (self.header.sizeHint().height() + self.controls.sizeHint().height()
-                  + (0 if self.alarm_bar.isHidden() else self.alarm_bar.sizeHint().height())
                   + max(view.chrome_height() for view in self._views)
-                  + 8 + MARGIN + 4 * spacing)
+                  + 8 + MARGIN + 3 * spacing)
         height_left = central.height() - others
         aspects = [view.aspect for view in self._views]
         h = max(60, min(width / sum(aspects), height_left))
         for view, aspect in zip(self._views, aspects, strict=True):
             view.canvas.set_target(int(h * aspect), int(h))
+        self._position_alarm_panel()
+
+    def _position_alarm_panel(self) -> None:
+        """Anchor the alarm checklist to the right side without resizing or crowding feeds."""
+        if not hasattr(self, "alarm_bar"):
+            return
+        central = self.centralWidget()
+        if central is None or central.width() <= 0 or central.height() <= 0:
+            return
+        spacing = self._column.spacing()
+        panel_w = min(AlarmBar.PANEL_WIDTH, max(200, central.width() - 2 * MARGIN))
+        top_y = max(8 + self.header.sizeHint().height() + spacing,
+                    self.header.geometry().bottom() + spacing)
+        controls_top = (self.controls.geometry().top()
+                        if self.controls.geometry().top() > top_y
+                        else central.height() - self.controls.sizeHint().height() - MARGIN)
+        max_h = max(80, controls_top - top_y - spacing)
+        panel_h = min(self.alarm_bar.preferred_height(panel_w), max_h)
+        self.alarm_bar.setGeometry(central.width() - MARGIN - panel_w, top_y, panel_w, panel_h)
+        if not self.alarm_bar.isHidden():
+            self.alarm_bar.raise_()
 
     def _draw_overlay(self) -> None:
         overlays = self._overlay()

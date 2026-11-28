@@ -34,6 +34,11 @@ class Stage(ABC):
     def move_absolute_um(self, axis: str, target_um: float) -> bool:
         """Start moving to target (clamped to the safe range). True if it was clamped."""
 
+    def move_absolute_smooth_um(self, axis: str, target_um: float,
+                                velocity_um_s: float, acceleration_um_s2: float) -> bool:
+        """Start moving smoothly with capped speed and acceleration (default: plain move)."""
+        return self.move_absolute_um(axis, target_um)
+
     @abstractmethod
     def move_velocity_um_s(self, axis: str, velocity_um_s: float) -> None:
         """Move at constant velocity until stop() or the edge of the safe range. 0 stops."""

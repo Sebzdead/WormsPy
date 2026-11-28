@@ -190,3 +190,59 @@ exposure_us = 5000
     assert clock.written("AcquisitionFrameRate") == []
     assert clock.written("ExposureTime") == [10_000.0]
     rig.close()
+
+
+def test_software_trigger_pacer_waits_for_slow_camera_without_dropping_frames(tmp_path):
+    import time
+
+    from wormspy.acquisition.loop import AcquisitionLoop
+    from wormspy.core.frames import FrameHub
+
+    path = tmp_path / "rig.toml"
+    path.write_text("""
+[cameras]
+fps = 50
+trigger_mode = "software"
+[cameras.clock]
+serial = "21000001"
+exposure_us = 5000
+[cameras.follower]
+serial = "21000002"
+exposure_us = 5000
+""")
+    cfg = load_config(path)
+    clock = FakeCamera("21000001", shape=(60, 80), dtype=np.uint16)
+    follower = FakeCamera("21000002", shape=(60, 80), dtype=np.uint8)
+    rig = open_rig(cfg, pyspin=FakePySpin([clock, follower]),
+                   stage_connector=lambda _: NullStage())
+
+    fid = [0]
+    orig_clock_trigger = clock.TriggerSoftware.Execute
+    orig_follower_trigger = follower.TriggerSoftware.Execute
+
+    def clock_trigger():
+        orig_clock_trigger()
+        # Simulate slow readout (~40 ms, slower than the 20 ms period at 50 fps)
+        time.sleep(0.04)
+        clock.push(fid[0], fid[0] * 40_000_000)
+        fid[0] += 1
+
+    def follower_trigger():
+        orig_follower_trigger()
+        follower.push(fid[0] - 1, (fid[0] - 1) * 40_000_000)
+
+    clock.TriggerSoftware.Execute = clock_trigger
+    follower.TriggerSoftware.Execute = follower_trigger
+
+    pairs = []
+    loop = AcquisitionLoop(rig.clock_camera, rig.follower_camera, "gcamp", "brightfield",
+                           FrameHub(), on_pair=pairs.append)
+    loop.start()
+    rig.start()
+    time.sleep(0.55)
+    rig.stop()
+    loop.stop()
+    rig.close()
+
+    assert len(pairs) >= 10   # exceeds FramePairer.max_lag (8) without desyncing
+    assert all(p.clock is not None and p.follower is not None for p in pairs[:-1])

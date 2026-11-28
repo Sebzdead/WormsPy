@@ -90,6 +90,20 @@ class ZaberStage(Stage):
                                        wait_until_idle=False)
         return hit
 
+    def move_absolute_smooth_um(self, axis: str, target_um: float,
+                                velocity_um_s: float, acceleration_um_s2: float) -> bool:
+        target, hit = clamp(target_um, *self._limits[axis])
+        self._axes[axis].move_absolute(
+            target,
+            unit=self._units.LENGTH_MICROMETRES,
+            wait_until_idle=False,
+            velocity=min(float(velocity_um_s), self._max_speed),
+            velocity_unit=self._units.VELOCITY_MICROMETRES_PER_SECOND,
+            acceleration=float(acceleration_um_s2),
+            acceleration_unit=self._units.ACCELERATION_MICROMETRES_PER_SECOND_SQUARED,
+        )
+        return hit
+
     def move_velocity_um_s(self, axis: str, velocity_um_s: float) -> None:
         if velocity_um_s == 0:
             self.stop(axis)

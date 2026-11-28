@@ -86,8 +86,19 @@ class HardwareRig:
             self._pacer_thread.start()
 
     def _run_software_pacer(self) -> None:
+        sent = 0
         next_t = time.monotonic()
+        wait_timeout = max(0.5, 2.0 / self.fps)
         while not self._pacer_stop.is_set():
+            if sent > 0:
+                self.clock_camera.wait_for_frames(sent, wait_timeout)
+                if self._pacer_stop.is_set():
+                    return
+                self.follower_camera.wait_for_frames(sent, wait_timeout)
+                if self._pacer_stop.is_set():
+                    return
+            if self._pacer_stop.wait(max(0.0, next_t - time.monotonic())):
+                return
             try:
                 self.clock_camera.software_trigger()
                 self.follower_camera.software_trigger()
@@ -95,8 +106,9 @@ class HardwareRig:
                 if self._pacer_stop.is_set():
                     return
                 raise
-            next_t += 1.0 / self.fps
-            self._pacer_stop.wait(max(0.0, next_t - time.monotonic()))
+            sent += 1
+            now = time.monotonic()
+            next_t = max(next_t + 1.0 / self.fps, now)
 
     def stop(self) -> None:
         if self._pacer_thread is not None:

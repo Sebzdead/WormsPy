@@ -327,14 +327,19 @@ def _index_map(raw: dict | None, defaults: dict[str, int], key: str,
 
 
 def _paths(raw: dict, config_path: Path) -> PathsConfig:
+    base_dir = Path(config_path).expanduser().absolute().parent
     data_root = Path(raw.get("data_root", Path.home() / "WormsPy_data")).expanduser()
-    calibration = Path(raw.get("calibration", config_path.parent / "calibration.json"))
-    presets = Path(raw.get("presets", config_path.parent / "presets.json"))
-    overview_calibration = Path(
-        raw.get("overview_calibration", config_path.parent / "overview_calibration.json"))
-    return PathsConfig(data_root=data_root, calibration=calibration.expanduser(),
-                       presets=presets.expanduser(),
-                       overview_calibration=overview_calibration.expanduser())
+
+    def _resolve(key: str, default_name: str) -> Path:
+        p = Path(raw.get(key, base_dir / default_name)).expanduser()
+        return p if p.is_absolute() else (base_dir / p)
+
+    return PathsConfig(
+        data_root=data_root,
+        calibration=_resolve("calibration", "calibration.json"),
+        presets=_resolve("presets", "presets.json"),
+        overview_calibration=_resolve("overview_calibration", "overview_calibration.json"),
+    )
 
 
 def _overview(raw: dict, cameras: CamerasConfig) -> OverviewConfig:

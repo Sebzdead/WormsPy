@@ -224,3 +224,14 @@ min_area_px = 80
 def test_invalid_overview_config_is_rejected(tmp_path, text, message):
     with pytest.raises(ConfigError, match=message):
         load_config(_write(tmp_path, text))
+
+
+def test_relative_config_path_produces_absolute_calibration_and_preset_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "rig.toml").write_text("")
+    cfg = load_config(Path("config/rig.toml"))
+    assert cfg.paths.calibration.is_absolute()
+    assert cfg.paths.calibration == tmp_path / "config" / "calibration.json"
+    assert cfg.paths.presets == tmp_path / "config" / "presets.json"
+    assert cfg.paths.overview_calibration == tmp_path / "config" / "overview_calibration.json"

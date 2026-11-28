@@ -71,7 +71,11 @@ class RigCalibration:
                 "cameras": {name: cal.to_json() for name, cal in self.cameras.items()}}
 
     def save(self, path: Path) -> None:
-        Path(path).write_text(json.dumps(self.to_json(), indent=2))
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(json.dumps(self.to_json(), indent=2))
+        tmp.replace(path)
 
     @classmethod
     def load(cls, path: Path) -> "RigCalibration":
@@ -89,19 +93,31 @@ class RigCalibration:
 
 def run_calibration(stage: Stage, hub: FrameHub, channels: list[str], step_um: float = 100.0,
                     settle_tolerance_um: float = 0.5, timeout_s: float = 10.0,
-                    min_shift_px: float = 2.0, max_residual_px: float = 1.0,
-                    min_match: float = 0.05) -> RigCalibration:
+                    min_shift_px: float = 2.0,
+                    # Open-loop stepper stages (e.g. X-NA08A50-S) have ~2-3 um mechanical
+                    # repeatability (~3 px at 0.75 um/px); bad/unfocused runs are tens of px.
+                    max_residual_px: float = 5.0,
+                    min_match: float = 0.05, settle_delay_s: float = 0.8,
+                    backoff_um: float = 50.0, move_speed_um_s: float = 300.0,
+                    move_accel_um_s2: float = 600.0) -> RigCalibration:
     start = np.array([stage.position_um("x"), stage.position_um("y")])
+    backoff = _approach_backoff(stage, start, step_um, backoff_um)
     try:
-        reference = _settled_images(stage, hub, channels, start, settle_tolerance_um, timeout_s)
+        reference = _settled_images(stage, hub, channels, start, settle_tolerance_um, timeout_s,
+                                    settle_delay_s=settle_delay_s, backoff_xy=backoff,
+                                    move_speed_um_s=move_speed_um_s,
+                                    move_accel_um_s2=move_accel_um_s2)
         deltas, shots = [], []
         for direction in PATTERN:
             reached = _move_and_settle(stage, start + step_um * direction, settle_tolerance_um,
-                                       timeout_s)
+                                       timeout_s, settle_delay_s=settle_delay_s,
+                                       backoff_xy=backoff, move_speed_um_s=move_speed_um_s,
+                                       move_accel_um_s2=move_accel_um_s2)
             shots.append(_fresh_images(hub, channels, timeout_s))
             deltas.append(reached - start)
     finally:
-        _move_and_settle(stage, start, settle_tolerance_um, timeout_s)
+        _move_and_settle(stage, start, settle_tolerance_um, timeout_s, settle_delay_s=0.0,
+                         move_speed_um_s=move_speed_um_s, move_accel_um_s2=move_accel_um_s2)
 
     cameras = {}
     for name in channels:
@@ -137,10 +153,29 @@ def _register(cameras: dict[str, CameraCalibration], images: dict[str, np.ndarra
     return RigCalibration(cameras=cameras, reference=reference)
 
 
-def _move_and_settle(stage: Stage, target_xy: np.ndarray, tolerance_um: float,
-                     timeout_s: float) -> np.ndarray:
-    stage.move_absolute_um("x", float(target_xy[0]))
-    stage.move_absolute_um("y", float(target_xy[1]))
+def _approach_backoff(stage: Stage, start: np.ndarray, step_um: float,
+                      backoff_um: float) -> np.ndarray:
+    """Pick a consistent pre-approach offset so every calibration point is entered from the
+    same mechanical direction (eliminating leadscrew backlash)."""
+    if backoff_um <= 0:
+        return np.zeros(2)
+    out = []
+    for axis, pos in zip(("x", "y"), start, strict=True):
+        lo, hi = stage.limits_um(axis)
+        if pos - step_um - backoff_um >= lo:
+            out.append(-backoff_um)
+        elif pos + step_um + backoff_um <= hi:
+            out.append(backoff_um)
+        else:
+            out.append(0.0)
+    return np.array(out, float)
+
+
+def _wait_move(stage: Stage, target_xy: np.ndarray, tolerance_um: float,
+               timeout_s: float, move_speed_um_s: float = 300.0,
+               move_accel_um_s2: float = 600.0) -> np.ndarray:
+    stage.move_absolute_smooth_um("x", float(target_xy[0]), move_speed_um_s, move_accel_um_s2)
+    stage.move_absolute_smooth_um("y", float(target_xy[1]), move_speed_um_s, move_accel_um_s2)
     deadline = time.monotonic() + timeout_s
     while True:
         position = np.array([stage.position_um("x"), stage.position_um("y")])
@@ -151,9 +186,33 @@ def _move_and_settle(stage: Stage, target_xy: np.ndarray, tolerance_um: float,
         time.sleep(0.005)
 
 
+def _move_and_settle(stage: Stage, target_xy: np.ndarray, tolerance_um: float,
+                     timeout_s: float, settle_delay_s: float = 0.0,
+                     backoff_xy: np.ndarray | None = None,
+                     move_speed_um_s: float = 300.0,
+                     move_accel_um_s2: float = 600.0) -> np.ndarray:
+    if backoff_xy is not None and np.any(backoff_xy != 0):
+        _wait_move(stage, target_xy + backoff_xy, tolerance_um, timeout_s,
+                   move_speed_um_s, move_accel_um_s2)
+        if settle_delay_s > 0:
+            time.sleep(min(0.25, settle_delay_s))
+    position = _wait_move(stage, target_xy, tolerance_um, timeout_s,
+                          move_speed_um_s, move_accel_um_s2)
+    if settle_delay_s > 0:
+        time.sleep(settle_delay_s)
+        position = np.array([stage.position_um("x"), stage.position_um("y")])
+    return position
+
+
 def _settled_images(stage: Stage, hub: FrameHub, channels: list[str], target_xy: np.ndarray,
-                    tolerance_um: float, timeout_s: float) -> dict[str, np.ndarray]:
-    _move_and_settle(stage, target_xy, tolerance_um, timeout_s)
+                    tolerance_um: float, timeout_s: float,
+                    settle_delay_s: float = 0.0,
+                    backoff_xy: np.ndarray | None = None,
+                    move_speed_um_s: float = 300.0,
+                    move_accel_um_s2: float = 600.0) -> dict[str, np.ndarray]:
+    _move_and_settle(stage, target_xy, tolerance_um, timeout_s,
+                     settle_delay_s=settle_delay_s, backoff_xy=backoff_xy,
+                     move_speed_um_s=move_speed_um_s, move_accel_um_s2=move_accel_um_s2)
     return _fresh_images(hub, channels, timeout_s)
 
 

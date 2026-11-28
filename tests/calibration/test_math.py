@@ -137,3 +137,78 @@ def test_origin_round_trips_and_old_files_load_unregistered():
     old = cal.to_json()
     del old["origin_px"]
     assert CameraCalibration.from_json(old).origin_px is None
+
+
+def test_move_and_settle_pauses_and_rereads_settled_position():
+    import time
+
+    from wormspy.calibration.routine import _move_and_settle
+    from wormspy.core.stage import NullStage
+
+    class SettlingStage(NullStage):
+        def __init__(self):
+            self.reads = 0
+            self.pos = {"x": 100.0, "y": 200.0}
+
+        def move_absolute_um(self, axis: str, target_um: float) -> bool:
+            return False
+
+        def position_um(self, axis: str) -> float:
+            self.reads += 1
+            # First two reads (x, y) match target; after settle sleep, x shifted slightly.
+            if self.reads > 2 and axis == "x":
+                return 100.2
+            return self.pos[axis]
+
+    stage = SettlingStage()
+    t0 = time.monotonic()
+    pos = _move_and_settle(stage, np.array([100.0, 200.0]), tolerance_um=0.5,
+                           timeout_s=2.0, settle_delay_s=0.05)
+    assert time.monotonic() - t0 >= 0.04
+    np.testing.assert_allclose(pos, [100.2, 200.0])
+
+
+def test_move_and_settle_with_backoff_eliminates_direction_reversal_backlash():
+    from wormspy.calibration.routine import _move_and_settle
+    from wormspy.core.stage import NullStage
+
+    class BacklashStage(NullStage):
+        """Leadscrew with 5 um total deadband (+/- 2.5 um lag depending on approach sign)."""
+
+        def __init__(self):
+            self.encoder = {"x": 1000.0, "y": 1000.0}
+            self.physical = {"x": 997.5, "y": 997.5}
+
+        def move_absolute_um(self, axis: str, target_um: float) -> bool:
+            half_play = 2.5
+            if target_um > self.physical[axis] + half_play:
+                self.physical[axis] = target_um - half_play
+            elif target_um < self.physical[axis] - half_play:
+                self.physical[axis] = target_um + half_play
+            self.encoder[axis] = target_um
+            return False
+
+        def position_um(self, axis: str) -> float:
+            return self.encoder[axis]
+
+    stage = BacklashStage()
+    backoff = np.array([-50.0, -50.0])
+    _move_and_settle(stage, np.array([1000.0, 1000.0]), 0.5, 2.0, backoff_xy=backoff)
+    ref = dict(stage.physical)
+    _move_and_settle(stage, np.array([1100.0, 1000.0]), 0.5, 2.0, backoff_xy=backoff)
+    p1 = dict(stage.physical)
+    _move_and_settle(stage, np.array([900.0, 1000.0]), 0.5, 2.0, backoff_xy=backoff)
+    p2 = dict(stage.physical)
+    assert (p1["x"] - ref["x"], p1["y"] - ref["y"]) == pytest.approx((100.0, 0.0))
+    assert (p2["x"] - ref["x"], p2["y"] - ref["y"]) == pytest.approx((-100.0, 0.0))
+
+
+def test_rig_calibration_save_creates_parent_directories(tmp_path):
+    from wormspy.calibration.routine import RigCalibration
+
+    cal = RigCalibration(cameras={"bf": _calibration(BF_CAM)}, reference="bf")
+    target = tmp_path / "nested" / "dir" / "calibration.json"
+    cal.save(target)
+    loaded = RigCalibration.load(target)
+    assert loaded.reference == "bf"
+    np.testing.assert_allclose(loaded.cameras["bf"].matrix, BF_CAM.matrix)

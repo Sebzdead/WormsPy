@@ -47,6 +47,9 @@ class FlirCamera(Camera):
         self._cam, self._ps, self.config = cam, pyspin, config
         self._clock, self._timeout_ms, self._relatch_s = clock, timeout_ms, relatch_s
         self._lock = threading.Lock()
+        self._frame_cond = threading.Condition()
+        self._frames_handled = 0
+        self._reader_active = False
         self._streaming = False
         self._first_id: int | None = None
         self._skipped_before_first = 0             # incomplete frames before the first good one
@@ -244,16 +247,40 @@ class FlirCamera(Camera):
             self._first_id = None
             self._skipped_before_first = 0
             self._latch()
+            with self._frame_cond:
+                self._frames_handled = 0
+                self._frame_cond.notify_all()
             self._cam.BeginAcquisition()
             self._streaming = True
 
     def end(self) -> None:
         self._streaming = False                  # the next read() returns at once
+        with self._frame_cond:
+            self._frame_cond.notify_all()
         with self._lock:                         # waits for a read in progress (≤ timeout)
             if self._cam is not None and self._cam.IsStreaming():
                 self._cam.EndAcquisition()
 
+    def _mark_frame_handled(self) -> None:
+        with self._frame_cond:
+            self._frames_handled += 1
+            self._frame_cond.notify_all()
+
+    def wait_for_frames(self, count: int, timeout_s: float) -> bool:
+        """Wait until at least `count` triggered frames have been handled by read()."""
+        if not self._reader_active:
+            return True
+        deadline = time.monotonic() + timeout_s
+        with self._frame_cond:
+            while self._streaming and self._frames_handled < count:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._frame_cond.wait(remaining)
+            return self._frames_handled >= count
+
     def read(self) -> Frame | None:
+        self._reader_active = True
         with self._lock:
             if not self._streaming:
                 return None
@@ -269,12 +296,14 @@ class FlirCamera(Camera):
                     self.incomplete_frames += 1
                     if self._first_id is None:
                         self._skipped_before_first += 1
+                    self._mark_frame_handled()
                     return None
                 array = image.GetNDArray().copy()     # the SDK reuses the buffer on Release
                 chunk = image.GetChunkData()
                 raw_id, device_ts = int(chunk.GetFrameID()), int(chunk.GetTimestamp())
             finally:
                 image.Release()
+            self._mark_frame_handled()
             if self._clock() - self._latched_at > self._relatch_s:
                 self._latch()
         if self._first_id is None:

@@ -115,3 +115,37 @@ def test_header_rec_chip_shows_elapsed_time_and_limit(qtbot):
     window.tick()
     assert "01:05 / 02:00" in window.header.rec_chip.text()
     assert "01:05 / 02:00" in window.controls.recording_label.text()
+
+
+def test_alarms_dock_on_right_side_without_resizing_feeds_and_check_off_individually(qtbot):
+    window, store, hub, _, _ = _window(qtbot)
+    window.resize(1600, 900)
+    window.show()
+    qtbot.waitExposed(window)
+    _publish(hub, "bf", 1, np.uint8)
+    _publish(hub, "gcamp", 1, np.uint16)
+    window.tick()
+    qtbot.wait(30)
+
+    before_left = window.left_view.canvas.geometry()
+    before_right = window.right_view.canvas.geometry()
+
+    store.dispatch(E.AlarmRaised(kind="a1", message="First alarm message"))
+    store.dispatch(E.AlarmRaised(kind="a2", message="Second alarm message"))
+    qtbot.wait(30)
+
+    assert not window.alarm_bar.isHidden()
+    assert window.alarm_bar.x() > window.width() / 2
+    assert window.left_view.canvas.geometry() == before_left
+    assert window.right_view.canvas.geometry() == before_right
+    assert len(window.alarm_bar.messages()) == 2
+
+    qtbot.mouseClick(window.alarm_bar.acknowledge_buttons()[0], Qt.MouseButton.LeftButton)
+    qtbot.wait(20)
+    assert window.alarm_bar.messages() == ["Second alarm message"]
+
+    qtbot.mouseClick(window.alarm_bar.clear_all_button, Qt.MouseButton.LeftButton)
+    qtbot.wait(20)
+    assert window.alarm_bar.isHidden()
+    assert window.left_view.canvas.geometry() == before_left
+    assert window.right_view.canvas.geometry() == before_right
