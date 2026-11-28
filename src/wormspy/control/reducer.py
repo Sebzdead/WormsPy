@@ -191,6 +191,10 @@ def _centre_on(s: AppState, cmd: C.CentreOn) -> Transition:
         return _reject(s, "Wait for the calibration to finish.")
     if not s.calibrated:
         return _reject(s, "Calibrate the stage and cameras before click-to-centre.")
+    if s.tracking is not TrackingStatus.OFF:
+        return _ok(replace(s, tracking=TrackingStatus.OFF),
+                   *_disable_tracker(s),
+                   X.CentreOn(channel=cmd.channel, x_px=cmd.x_px, y_px=cmd.y_px))
     return _ok(s, X.CentreOn(channel=cmd.channel, x_px=cmd.x_px, y_px=cmd.y_px))
 
 

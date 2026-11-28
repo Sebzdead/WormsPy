@@ -11,6 +11,7 @@ ignored.
 import json
 import queue
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -26,6 +27,7 @@ from wormspy.control import StateStore, TrackingStatus
 from wormspy.control import effects as X
 from wormspy.control import events as E
 from wormspy.core.frames import FrameHub
+from wormspy.core.stage import clamp
 from wormspy.presets import save_presets
 from wormspy.tracking.controller import ServoConfig
 from wormspy.tracking.estimators import BrightMarker, DarkObject, Estimate
@@ -40,7 +42,8 @@ class Executor:
                  recorder_queue_size: int = 64,
                  estimators: dict | None = None, servo: ServoConfig | None = None,
                  override: Callable[[], bool] = lambda: False,
-                 reset_gamepad: Callable[[], None] | None = None) -> None:
+                 reset_gamepad: Callable[[], None] | None = None,
+                 lock_gamepad_xy: Callable[[bool], None] | None = None) -> None:
         self._store = store
         self._rig = rig
         self._hub = hub
@@ -54,6 +57,7 @@ class Executor:
         self._servo = servo if servo is not None else ServoConfig()
         self._override = override          # True while the joystick is moving XY
         self._reset_gamepad_cb = reset_gamepad
+        self._lock_gamepad_xy_cb = lock_gamepad_xy
         self._tracker: Tracker | None = None
         self._loop: AcquisitionLoop | None = None
         self._recorder: Recorder | None = None
@@ -288,13 +292,38 @@ class Executor:
                 kind="registration",
                 message=f"Cameras not registered: {self._calibration.registration}"))
 
+    def _set_gamepad_xy_locked(self, locked: bool) -> None:
+        if self._lock_gamepad_xy_cb is not None:
+            self._lock_gamepad_xy_cb(locked)
+
+    def _move_xy_locked(self, target_x: float, target_y: float, timeout_s: float = 5.0) -> None:
+        stage = self._rig.stage
+        tx, _ = clamp(target_x, *stage.limits_um("x"))
+        ty, _ = clamp(target_y, *stage.limits_um("y"))
+        self._set_gamepad_xy_locked(True)
+        try:
+            stage.move_absolute_smooth_um("x", tx, 1000.0, 2000.0)
+            stage.move_absolute_smooth_um("y", ty, 1000.0, 2000.0)
+            if stage.is_connected():
+                deadline = time.monotonic() + timeout_s
+                while time.monotonic() <= deadline:
+                    if (abs(stage.position_um("x") - tx) <= 2.0
+                            and abs(stage.position_um("y") - ty) <= 2.0):
+                        break
+                    time.sleep(0.01)
+        finally:
+            self._set_gamepad_xy_locked(False)
+
     def _run_calibration(self, _: X.RunCalibration) -> None:
         channels = [self._rig.clock_channel.name, self._rig.follower_channel.name]
+        self._set_gamepad_xy_locked(True)
         try:
             calibration = run_calibration(self._rig.stage, self._hub, channels)
         except CalibrationError as exc:
             self._store.dispatch(E.CalibrationFailed(reason=str(exc)))
             return
+        finally:
+            self._set_gamepad_xy_locked(False)
         if self._calibration_path is not None:
             try:
                 calibration.save(self._calibration_path)
@@ -314,8 +343,7 @@ class Executor:
             return
         dx, dy = camera.stage_offset_um((effect.x_px, effect.y_px))
         stage = self._rig.stage
-        stage.move_absolute_um("x", stage.position_um("x") + dx)
-        stage.move_absolute_um("y", stage.position_um("y") + dy)
+        self._move_xy_locked(stage.position_um("x") + dx, stage.position_um("y") + dy)
 
     # --- tracking (ADR 0008) ------------------------------------------------------------
 
@@ -394,5 +422,4 @@ class Executor:
         self._store.dispatch(E.AlarmCleared(kind="gamepad_error"))
 
     def _move_xy_to(self, effect: X.MoveXYTo) -> None:
-        self._rig.stage.move_absolute_um("x", effect.x_um)
-        self._rig.stage.move_absolute_um("y", effect.y_um)
+        self._move_xy_locked(effect.x_um, effect.y_um)

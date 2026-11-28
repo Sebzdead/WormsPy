@@ -180,3 +180,25 @@ def test_reset_stops_moving_axes_clears_buttons_and_resets_device():
     assert reset_calls == [True]
     # held button is treated as freshly pressed after reset
     assert dispatched == [C.ToggleRecording(), C.ToggleRecording()]
+
+
+def test_xy_lock_suppresses_xy_moves_and_stops_until_unlocked():
+    ctl, pad, stage, _ = _controller()
+    pad.set(axes={"left_x": 0.8, "left_y": 0.5, "right_y": 0.6})
+    ctl.step()
+    assert ctl.xy_active
+    stage.velocity_calls.clear()
+    stage.stops.clear()
+
+    ctl.set_xy_locked(True)
+    assert not ctl.xy_active
+    pad.set(axes={"left_x": 0.0, "left_y": 0.0, "right_y": -0.5})
+    ctl.step()
+    # Z still moves, but XY does not send stop() or velocity moves while locked
+    assert [c[0] for c in stage.velocity_calls] == ["z"]
+    assert stage.stops == []
+
+    ctl.set_xy_locked(False)
+    pad.set(axes={"left_x": 0.6})
+    ctl.step()
+    assert ctl.xy_active and stage.velocity_calls[-1][0] == "x"

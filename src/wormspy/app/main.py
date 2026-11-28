@@ -182,7 +182,8 @@ def build(argv: list[str]) -> App:
                                     "bright_marker": config.tracking.bright_marker},
                         servo=config.tracking.servo,
                         override=(lambda: gamepad.xy_active) if gamepad else (lambda: False),
-                        reset_gamepad=gamepad.reset if gamepad else None)
+                        reset_gamepad=gamepad.reset if gamepad else None,
+                        lock_gamepad_xy=gamepad.set_xy_locked if gamepad else None)
 
     def status() -> StatusInfo:
         sample = executor.poller.latest()

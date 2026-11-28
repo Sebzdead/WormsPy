@@ -67,12 +67,22 @@ class GamepadController:
         self._connected = True
         self._failing = False
         self._reset_requested = threading.Event()
+        self._xy_locked = threading.Event()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     @property
     def xy_active(self) -> bool:
+        if self._xy_locked.is_set():
+            return False
         return self._sent["x"] != 0.0 or self._sent["y"] != 0.0
+
+    def set_xy_locked(self, locked: bool) -> None:
+        """Temporarily suspend gamepad XY moves/stops during an automated XY move."""
+        if locked:
+            self._xy_locked.set()
+        else:
+            self._xy_locked.clear()
 
     def reset(self) -> None:
         """Request a thread-safe controller reinitialization on the next poll tick."""
@@ -95,10 +105,14 @@ class GamepadController:
             self._connected = True
             self._dispatch(E.AlarmCleared(kind="gamepad"))
         s = self._sticks
-        self._drive("x", self._shape(state.axes.get("left_x", 0.0)) * s.xy_max_um_s,
-                    s.xy_max_um_s)
-        y = self._shape(state.axes.get("left_y", 0.0)) * s.xy_max_um_s
-        self._drive("y", -y if s.invert_y else y, s.xy_max_um_s)
+        if self._xy_locked.is_set():
+            self._sent["x"] = 0.0
+            self._sent["y"] = 0.0
+        else:
+            self._drive("x", self._shape(state.axes.get("left_x", 0.0)) * s.xy_max_um_s,
+                        s.xy_max_um_s)
+            y = self._shape(state.axes.get("left_y", 0.0)) * s.xy_max_um_s
+            self._drive("y", -y if s.invert_y else y, s.xy_max_um_s)
         z = self._shape(state.axes.get("right_y", 0.0)) * s.z_max_um_s
         self._drive("z", -z if s.invert_z else z, s.z_max_um_s)
         for name in sorted(state.buttons - self._pressed):

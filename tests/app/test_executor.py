@@ -367,3 +367,33 @@ def test_move_stage_xy_slews_stage_within_safe_range(tmp_path):
     store.dispatch(C.StopLive())
     executor.wait_idle()
     executor.close()
+
+
+def test_centre_on_locks_gamepad_xy_until_move_completes(tmp_path):
+    from wormspy.calibration.math import CameraCalibration
+    from wormspy.calibration.routine import RigCalibration
+
+    locks = []
+    stage = SimStage({a: (0.0, 1e7) for a in "xyz"}, 1000.0,
+                     {"x": 1000.0, "y": 2000.0, "z": 3000.0})
+    rig = SimRig(SyntheticWorm(seed=0), stage, ChannelSpec(GEOM, "fluorescence"),
+                 ChannelSpec(GEOM, "behaviour"), fps=20.0)
+    handle = SimRigHandle(rig, clock_name="gcamp", follower_name="bf", speed=20.0)
+    cal = RigCalibration(
+        cameras={"bf": CameraCalibration(matrix=GEOM.matrix, residual_px=0.1,
+                                         image_shape=(32, 48))},
+        reference="bf",
+    )
+    cal_path = tmp_path / "calibration.json"
+    cal.save(cal_path)
+    store, hub = StateStore(AppState()), FrameHub()
+    executor = Executor(store, handle, hub, data_root=tmp_path / "data",
+                        calibration_path=cal_path, lock_gamepad_xy=locks.append)
+    store.dispatch(C.StartLive())
+    store.dispatch(C.CentreOn(channel="bf", x_px=34.0, y_px=16.0))
+    executor.wait_idle()
+    assert locks == [True, False]
+    assert handle.stage.position_um("x") > 1100.0
+    store.dispatch(C.StopLive())
+    executor.wait_idle()
+    executor.close()
