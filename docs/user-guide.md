@@ -8,18 +8,21 @@ This guide covers setting up the rig, calibrating it, and running a session. The
 is in [recording-format.md](recording-format.md), and the one-off hardware checks are in
 [rework/rig-bringup.md](rework/rig-bringup.md).
 
-> **Draft status.** WormsPy 2 has been developed against a simulated rig. Steps marked
-> *(rig check)* describe behaviour that is designed and tested in simulation but not yet
-> confirmed on the microscope. They may change after bring-up.
+> **Rig status.** WormsPy 2 has been brought up on the microscope rig (FLIR Blackfly S / Gen1
+> Blackfly cameras, Zaber XY/Z stages, and pygame gamepad), supporting both GPIO hardware
+> triggering (`trigger_mode = "hardware"`) and frame-locked `trigger_mode = "software"` when no
+> GPIO cable is fitted.
 
 ---
 
 ## 1. Before you start
 
 ### What you need
-- The microscope, with both FLIR cameras connected by USB 3. A GPIO cable must run from the
-  calcium camera's output line to the behaviour camera's trigger input; the calcium camera
-  sets the pace for both.
+- The microscope, with both FLIR cameras connected by USB 3 (Blackfly S and Gen1 Blackfly
+  `BFLY-U3-*` models are supported). For exact 1:1 hardware triggering (`trigger_mode =
+  "hardware"`), run a GPIO cable from the calcium camera's output line to the behaviour camera's
+  trigger input; when no GPIO cable is fitted, `trigger_mode = "software"` drives the follower
+  frame-locked from software.
 - The Zaber XY and Z stages, connected and powered.
 - A dual-stick gamepad.
 - A **calibration slide** that both cameras can see. Fluorescent beads work best: under
@@ -43,8 +46,10 @@ set:
 
 | Setting | What to enter |
 |---|---|
+| `[cameras] trigger_mode` | `"hardware"` (GPIO cable) or `"software"` (frame-locked pacing without a GPIO cable). |
 | `[cameras.clock] serial` | The calcium camera's serial number (SpinView shows it). |
 | `[cameras.follower] serial` | The behaviour camera's serial number. |
+| `[cameras.*] binning` | Sensor binning (`2` for the clock/calcium camera, `1` for the follower/behaviour camera). |
 | `[stage] xy_port`, `z_port` | The Zaber serial ports (Zaber Launcher shows them). |
 | `[stage.safe_range_um] z` | **A Z range where the objective cannot touch the plate or holder.** WormsPy never moves outside it, and writes it into the Zaber controllers so the firmware enforces it too. |
 | `[paths] data_root` | Where sessions are saved. |
@@ -78,11 +83,10 @@ simulated automatically).
 
 ```
 ┌ WormsPy v2  [LIVE] [● REC rec-002] [TRACKING]      X · Y · Z µm   fps   GB free ┐
-│ ALARMS (only when there are any)                                                │
-│ ┌──────── Brightfield ─────────┐ ┌──────── Fluorescence ────────┐               │
-│ │        live feed             │ │        live feed             │               │
-│ └──────────────────────────────┘ └──────────────────────────────┘               │
-│  histogram + LUT                  histogram + LUT                               │
+│ ┌──────── Brightfield ─────────┐ ┌──────── Fluorescence ────────┐ ┌── ALARMS ─┐ │
+│ │        live feed             │ │        live feed             │ │ (when     │ │
+│ └──────────────────────────────┘ └──────────────────────────────┘ │  active)  │ │
+│  histogram + LUT                  histogram + LUT                 └───────────┘ │
 │ [SESSION] [RECORDING] [TRACKING] [CAMERAS] [FOCUS & CALIBRATION]                │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -104,14 +108,16 @@ zoom. On each feed:
 - **The green dot** is where the tracker sees the animal on the camera it tracks with. **A
   green ring** is the same point mapped onto the other camera; it appears once calibration
   has aligned the two cameras (section 4).
-- **Double-click** anywhere to move the stage so that point comes to the centre. This needs a
-  calibration.
+- **Double-click** anywhere to move the stage smoothly so that point comes to the centre. This
+  needs a calibration; gamepad XY input is locked out momentarily during the move so stick drift
+  cannot interrupt it.
 - **Mask** tints what the tracker currently detects as the target. Use it to check that the
   tracker is seeing the worm and not debris.
 - **LUT** changes the colour map (display only). **Auto levels** sets the display range from
   the current frame.
-- **"saturated x %"** appears in red when pixels are clipped at the camera's maximum. Lower
-  the exposure or gain.
+- **"saturated x %"** appears in red when pixels hit the saturation ceiling (`>= 65500` for
+  `uint16` fluorescence frames, catching 2×2 sum-binned clipping around `65507`, 12-bit
+  MSB-aligned `65520`, and `65535`; `255` for `uint8`). Lower the exposure or gain.
 
 ### Histograms
 Each histogram shows the camera's full range: 0–255 for brightfield, 0–65535 for fluorescence.
@@ -120,8 +126,8 @@ It uses log counts, so a few bright pixels still show. Use it to judge exposure:
 - it should also sit well clear of the left edge (lost in the noise).
 
 Drag the two handles to set the display range. This never changes what is recorded;
-recordings are always raw. *(rig check: whether the calcium camera's 16-bit data really spans
-0–65535.)*
+recordings are always raw. (The 16-bit fluorescence histogram spans `0–65535`, while saturation
+detection triggers at `>= 65500` for `uint16`.)
 
 ---
 
@@ -147,8 +153,11 @@ session's `session.json`.
 3. Make sure **both** cameras show the beads. Turn on the transmitted light for brightfield
    and the excitation light for fluorescence; LEDs are switched by hand.
 4. Check the histograms: beads clearly visible, nothing saturated.
-5. Press **Calibrate stage** (FOCUS & CALIBRATION card). Don't touch the joystick. The stage
-   makes six moves of 100 µm and returns to where it started. It takes a few seconds.
+5. Press **Calibrate stage** (FOCUS & CALIBRATION card). Don't touch the joystick (gamepad XY is
+   locked out automatically while calibrating). The stage makes six smooth moves of 100 µm with
+   a unidirectional anti-backlash approach (`50 µm` backoff, `0.8 s` settle delay), returns to
+   where it started, and writes `config/calibration.json` atomically. RMS residuals up to
+   `5.0 px` are accepted to accommodate open-loop stepper repeatability.
 6. The card shows **Calibrated**.
 
 ### If something goes wrong
@@ -263,26 +272,34 @@ the metadata you enter, the calibration, and one or more **recordings** (`rec-00
 | **At stage limit** | The stage reached the edge of the safe range. | That axis stops. Recording continues. Move the plate or animal. |
 
 ### Gamepad (default mapping)
+
+The main UI does not show a gamepad button legend; use this table as the quick reference:
+
 | Control | Action |
 |---|---|
-| Left stick | Move XY (proportional; overrides tracking) |
-| Right stick (vertical) | Move Z (focus) |
-| **X** | Start / stop tracking |
-| **B** | Start / stop recording |
-| **Y** | Set focus |
-| **A** | Return to focus |
+| Left stick | Move XY (proportional velocity with deadzone & expo; overrides tracking while deflected) |
+| Right stick (vertical) | Move Z (focus velocity) |
+| **X** | Start / stop tracking (`ToggleTracking`) |
+| **B** | Start / stop recording (`ToggleRecording`) |
+| **Y** | Set focus — remember the current Z plane (`SetFocus`) |
+| **A** | Return to saved focus plane (`ReturnToFocus`) |
 
-Buttons can be remapped in rig.toml (`[gamepad.buttons]`). Stick speeds, dead zone and
-direction are in `[gamepad.sticks]`. *(rig check: button and axis numbers on your
-controller.)* If the gamepad drops out or goes to sleep, reconnect it or press **Reset gamepad**
-in FOCUS & CALIBRATION without restarting WormsPy.
+Verified default pygame indices (tested on a Google Stadia Controller) are `left_x = 0`,
+`left_y = 1`, `right_y = 3`, and buttons `A = 0`, `B = 1`, `X = 2`, `Y = 3`. Override these in
+`config/rig.toml` under `[gamepad.buttons]`, `[gamepad.axes]`, `[gamepad.button_indices]`, and
+`[gamepad.sticks]` (speeds, deadzone, expo, axis inversion). Gamepad XY input is automatically
+locked out during automated XY moves (calibration and double-click-to-centre). If the gamepad
+drops out or goes to sleep, reconnect it or press **Reset gamepad** in FOCUS & CALIBRATION
+without restarting WormsPy.
 
 ---
 
 ## 7. Alarms
 
-Alarms appear in a red bar under the header and stay until you press **Acknowledge**, or until
-their cause clears. Acknowledging only hides the message; it doesn't fix anything.
+Alarms appear in a scrollable red checklist panel on the right (without resizing the live feeds)
+and stay until acknowledged or until their cause clears. Check off an alarm's box to acknowledge it
+individually, or press **Clear all** (shown when multiple alarms are active) to dismiss them all.
+Acknowledging only hides the message; it doesn't fix anything.
 
 | Alarm | What it means | What to do |
 |---|---|---|
@@ -335,9 +352,9 @@ Everything about the files, and how to read them without WormsPy, is in
 
 ```
 uv sync --extra analysis             # once: the reviewer reads recordings with pandas
-uv run wormspy-review                                        # opens rig.toml's data_root in the browser
-uv run wormspy-review <data_root>                            # browse all sessions in a folder
-uv run wormspy-review <data_root>/2026-09-28_N2-3/rec-002    # open one recording directly
+uv run --no-sync wormspy-review                                        # opens rig.toml's data_root
+uv run --no-sync wormspy-review <data_root>                            # browse all sessions in a folder
+uv run --no-sync wormspy-review <data_root>/2026-09-28_N2-3/rec-002    # open one recording directly
 ```
 
 When opened on a `data_root` (or toggled via **Sessions**), the left **Session browser** lists
@@ -350,8 +367,9 @@ queued pipelines, with live text filtering:
   automatically to reconstructed Tierpsy world coordinates once run), with clickable amber event
   markers.
 - **Bottom-right (Calcium stats):** sampled fluorescence pixel-intensity distribution and
-  summary metrics (`median`, `p99.9`, `SNR`, `sat %`, `z-moved %`), plus an **Over time** toggle
-  showing `p99.9` and `median` synced to the playhead.
+  summary metrics (`median`, `p99.9`, `SNR`, `sat %` using the same `>= 65500` `uint16` ceiling
+  as the live view, `z-moved %`), plus an **Over time** toggle showing `p99.9` and `median`
+  synced to the playhead.
 - **Send to Analysis Pipelines:** check the pipelines to queue for the open recording
   (`RIA-Segmentation export`, `World trajectory / Tierpsy`, `Classical neuron segmentation`), and
   use **Options…** next to any pipeline to configure its settings. Selections persist in
@@ -379,7 +397,7 @@ skipped rather than slowing playback down.
 |---|---|
 | WormsPy won't start: *PySpin is not installed* | Install the Spinnaker SDK and its Python wheel (section 1), or use `--sim`. |
 | WormsPy won't start: *Set cameras.clock.serial…* or *no camera with serial…* | Enter the serial numbers the message lists into rig.toml. Close SpinView. |
-| Brightfield frozen, fluorescence running | The trigger isn't reaching the behaviour camera. Check the GPIO cable, and `clock_output_line` / `follower_trigger_line` in rig.toml. *(rig check)* |
+| Brightfield frozen, fluorescence running | The trigger isn't reaching the behaviour camera. Check the GPIO cable and `clock_output_line` / `follower_trigger_line` in rig.toml (Blackfly S uses `Line3`; Gen1 Blackfly `BFLY-U3-*` uses `Line0`), or set `trigger_mode = "software"` to run without a GPIO cable. |
 | Tracking won't start | Calibrate first (section 4). The live view must be running. |
 | Tracker follows debris | Tick **Mask** to see what it detects. Move the worm clear with the joystick. For persistent problems, see section 10. |
 | Stage oscillates or lags while tracking | Adjust the servo gains (section 10). |
@@ -477,4 +495,4 @@ with a message naming the key.
 | Tracker jumps to a second worm | Lower `max_worm_speed_um_s` / `jump_margin_um`. |
 | Marker lost when the neuron is dim | Lower `bright_marker.k_sigma` (e.g. 8 → 6). |
 
-The defaults are a starting point from simulation *(rig check)*.
+The defaults are a tested starting point and can be tuned per objective or sample.

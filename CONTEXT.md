@@ -21,7 +21,7 @@ code and ADRs (`docs/adr/`), not here. Scope of the rework: `docs/rework/require
 - **Stage**: Zaber TSB60E × 2 (XY, 50.4 × 50.4 mm travel) carrying the optics, and a Zaber
   VSR20A-T3A (Z) for focus. Stage motion moves the microscope relative to a fixed plate.
 - **Gamepad**: a dual-stick controller. The left stick jogs XY and the right stick jogs Z. Its buttons issue
-  **Commands**.
+  **Commands** by default: **X** toggles tracking, **B** toggles recording, **Y** sets focus, and **A** returns to focus.
 
 ## Acquisition
 

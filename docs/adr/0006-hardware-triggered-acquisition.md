@@ -83,3 +83,19 @@ fixed, stable rate and exposure is the non-negotiable requirement.
 - `session.json` and each `recording.json` snapshot the applied settings and the preset name.
 - The simulated rig scales image brightness by exposure × linear gain, so presets can be tried
   without hardware.
+
+## Rig bring-up updates (2026-11-28)
+
+- **Gen1 Blackfly (`BFLY-U3-*`) support (`hardware/flir.py`):** Added `GetNodeMap()` node fallbacks
+  for Gen1 models where QuickSpin properties are absent or named differently (`AcquisitionFrameRateEnabled`,
+  `ChunkSelector = FrameCounter`, `Timestamp` latch, `TriggerSoftware`, and optional `TriggerOverlap`).
+  Gen1 followers use `follower_trigger_line = "Line0"` for opto-isolated input.
+- **Per-camera sensor binning (`config.py`):** `[cameras.<role>] binning` configures hardware sensor
+  binning at camera open (e.g., `binning = 2` on the `BFS-U3-70S7M` calcium camera, `binning = 1`
+  on the `BFLY-U3-23S6M` behaviour camera).
+- **Software trigger fallback (`hardware/rig.py`):** `[cameras] trigger_mode = "software"` runs a
+  frame-locked pacer via `wait_for_frames` / `trigger_software()` so rigs without a GPIO trigger
+  cable can acquire paired frames cleanly.
+- **Sum-binned saturation ceiling (`core/frames.py`):** 2×2 sum binning on `BFS-U3-70S7M` clips
+  saturated `Mono16` pixels around `65507`; `saturation_ceiling()` sets `UINT16_SATURATION_CEILING = 65500`
+  for `LiveView` and `compute_calcium_stats`.

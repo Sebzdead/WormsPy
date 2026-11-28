@@ -66,3 +66,15 @@ analysis needs the two channels registered.
   before registration load as unregistered.
 - `RigCalibration.map_px` maps a pixel between cameras. The tracked point is drawn on both
   feeds: a filled dot where it is measured, and a ring where it maps to on the other camera.
+
+## Rig bring-up updates (2026-11-28)
+
+- **Unidirectional anti-backlash & smooth moves (`calibration/routine.py`, `hardware/zaber.py`):**
+  Calibration approaches every pattern point from a `50 µm` backoff using smooth trapezoidal moves
+  (`300 µm/s`, `600 µm/s²`) and a `0.8 s` settle delay, eliminating stepper backlash/ringing.
+- **Open-loop stepper residual bound:** `max_residual_px` is `5.0 px` to match open-loop stepper
+  repeatability (~`2–3 µm` on `X-NA08A50-S`, measured `1.96 px` gcamp / `3.19 px` brightfield on
+  the rig). `RigCalibration.save()` writes via a temporary file and atomic replace.
+- **Gamepad XY lockout (`control/gamepad.py`, `app/executor.py`):** Automated XY moves
+  (calibration and double-click-to-centre) temporarily lock out gamepad XY polling so small stick
+  drift cannot interrupt or overwrite the stage target.

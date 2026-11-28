@@ -18,8 +18,8 @@ Example with various drosophila larvae expressing jGCaMP8f in muscle tissue cour
 WormsPy was designed for calcium imaging in head sensory and interneurons in C. elegans. However, many applications are possible by changing the filter sets and objectives and through its configuration.
 WormsPy 2 (this branch) is a single desktop application:
 1. Dual live feeds (behaviour and fluorescence) at the cameras' aspect ratio, with exposure histograms, fixed display levels and LUTs.
-2. Hardware-synchronised acquisition: the calcium camera is the clock and triggers the behaviour camera 1:1. Every frame is paired by frame ID, and dropped frames are recorded and flagged, never silently lost.
-3. Manual mode: a dual-stick gamepad drives XY and Z. Set/Return to Focus remembers a focal plane.
+2. Synchronised dual-camera acquisition: the calcium camera is the clock and triggers the behaviour camera 1:1 over GPIO (`trigger_mode = "hardware"`), or via a frame-locked software pacer (`trigger_mode = "software"`) when no GPIO cable is fitted. Every frame is paired by frame ID, and dropped frames are recorded and flagged, never silently lost.
+3. Manual mode: a dual-stick gamepad drives XY (left stick) and Z (right stick), while buttons trigger commands (**X** tracking, **B** recording, **Y** set focus, **A** return to focus — see the [user guide](docs/user-guide.md#gamepad-default-mapping)).
 4. Closed-loop tracking on the brightfield silhouette or on a fluorescent marker, aiming the stage at absolute positions through a velocity servo. The joystick always overrides.
 5. Automatic calibration of stage-to-image geometry for both cameras, which replaces hand-measured field-of-view constants.
 6. Recording: raw 16-bit fluorescence (BigTIFF) and lossless FFV1 behaviour video, plus a per-frame CSV (timestamps, stage position, drops) and a tracking CSV, both written as frames arrive.
@@ -48,7 +48,7 @@ Please cite our work if you use this project or any derivative thereof.
 ```
 
 ### Minimum requirements:
-- 2× Teledyne FLIR Spinnaker cameras (reference rig: Blackfly S BFS-U3-23S6M-C), with a GPIO cable from the clock camera's output line to the follower camera's trigger input
+- 2× Teledyne FLIR Spinnaker cameras (Blackfly S and Gen1 Blackfly `BFLY-U3-*` models are supported), with a GPIO cable from the clock camera's output line to the follower camera's trigger input (or `trigger_mode = "software"` when testing without a GPIO cable)
 - XY and Z Zaber stages (ASCII protocol; reference rig: 2× TSB60E and a VSR20A)
 - a dual-stick gamepad supported by pygame
 - Windows (the rig) or macOS/Linux (development and the simulated rig), Python 3.11+
@@ -70,7 +70,7 @@ with open_recording("WormsPy_data/2026-09-28_N2-3/rec-001") as rec:
     calcium = rec["gcamp"].array()     # (frames, height, width), memory-mapped
     rec.frames                         # one row per frame: time, stage position, drops, tracking
 ```
-To watch a recording back, with both channels, the worm's path and its event markers frame-synced on one scrub bar, run `uv run wormspy-review <session or rec-NNN folder>` (see the [user guide](docs/user-guide.md#reviewing-a-recording)).
+To watch a recording back, with both channels, the worm's path and its event markers frame-synced on one scrub bar, run `uv run --no-sync wormspy-review <session or rec-NNN folder>` (see the [user guide](docs/user-guide.md#reviewing-a-recording--selecting-analysis-pipelines)).
 
 ### Developer's notes:
 - Code lives in `src/wormspy`, tests in `tests`. Run them with `uv run pytest` and lint with `uv run ruff check`.

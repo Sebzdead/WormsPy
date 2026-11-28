@@ -8,7 +8,7 @@ trigger_mode = "hardware"      # "hardware" (GPIO cable) or "software" (test wit
 # GPIO wiring (ADR 0006): the clock camera's ExposureActive is output on clock_output_line,
 # cabled to the follower's trigger input. Defaults follow FLIR's Blackfly S sync app note.
 clock_output_line = "Line2"
-follower_trigger_line = "Line3"
+follower_trigger_line = "Line3" # Blackfly S uses "Line3"; Gen1 Blackfly (BFLY-U3-*) uses "Line0"
 
 [cameras.clock]                # the calcium camera: the acquisition clock
 serial = ""                    # e.g. "21234567" (SpinView shows it); required on the rig
@@ -55,10 +55,10 @@ invert_z = false
 [gamepad.buttons]
 # Button name = command. Commands: ToggleTracking, ToggleRecording, SetFocus,
 # ReturnToFocus, MarkEvent, StartLive, StopLive, StartRecording, StopRecording, Calibrate
-X = "ToggleTracking"
-B = "ToggleRecording"
-A = "ReturnToFocus"
-Y = "SetFocus"
+X = "ToggleTracking"             # start / stop worm tracking
+B = "ToggleRecording"            # start / stop recording
+A = "ReturnToFocus"              # move Z back to the saved focus plane
+Y = "SetFocus"                   # save the current Z plane as focus
 
 # [gamepad.axes]                # override pygame axis indices if your controller differs
 # left_x = 0
