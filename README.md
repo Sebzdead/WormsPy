@@ -58,24 +58,24 @@ Examples captured on the WormsPy hardware platform and analyzed with frame-synce
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="media/WormsPy3.gif" alt="Pansensory GCaMP worm tracked with WormsPy" width="100%">
+      <img src="media/WormsPy3.webp" alt="Pansensory GCaMP worm tracked with WormsPy" width="100%">
       <br>
       <sub><b>Pansensory GCaMP tracking:</b> freely crawling <i>C. elegans</i> kept centred in both channels.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="media/RIA.gif" alt="RIA interneuron nrD and nrV calcium correlation with head bending" width="100%">
+      <img src="media/RIA.webp" alt="RIA interneuron nrD and nrV calcium correlation with head bending" width="100%">
       <br>
       <sub><b>RIA compartmentalized activity:</b> head bending correlated with nrD and nrV calcium dynamics.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="media/VideoFigure.gif" alt="Frame-synced dual-channel recording with stage trajectory" width="100%">
+      <img src="media/VideoFigure.webp" alt="Frame-synced dual-channel recording with stage trajectory" width="100%">
       <br>
       <sub><b>Frame-synced trajectory reconstruction:</b> aligning stage coordinates with posture and neural fluorescence.</sub>
     </td>
     <td align="center" width="50%">
-      <img src="media/drosophila.gif" alt="Drosophila larvae expressing jGCaMP8f in muscle tissue" width="100%">
+      <img src="media/drosophila.webp" alt="Drosophila larvae expressing jGCaMP8f in muscle tissue" width="100%">
       <br>
       <sub><b>Cross-organism versatility:</b> <i>Drosophila</i> larvae expressing jGCaMP8f in muscle tissue (courtesy of the Ohyama lab, McGill).</sub>
     </td>
