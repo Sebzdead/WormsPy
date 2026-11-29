@@ -40,9 +40,7 @@ def test_fit_rejects_fewer_than_four_points_or_collinear_points():
 
 
 def test_from_legacy_yaml_imports_tracker_calibration_in_micrometres():
-    yaml_path = Path(__file__).parents[2] / "Tracker" / "src" / "camera_stage_calibration.yaml"
-    if not yaml_path.exists():
-        pytest.skip("Tracker legacy calibration file not present")
+    yaml_path = Path(__file__).parents[1] / "fixtures" / "camera_stage_calibration.yaml"
     calib = OverviewCalibration.from_legacy_yaml(yaml_path)
     # In camera_stage_calibration.yaml, center pixel (1045, 1225) maps to (15, 15) mm = 15000 µm
     x_um, y_um = calib.pixel_to_stage_um(1045.0, 1225.0)

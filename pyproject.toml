@@ -1,8 +1,8 @@
 [project]
 name = "wormspy"
-version = "2.0.0.dev0"
+version = "2.0.0"
 description = "Control software for the WormsPy tracking epifluorescence microscope"
-readme = "ReadMe.md"
+readme = "README.md"
 license = { file = "LICENSE.txt" }
 authors = [{ name = "Sebastian N. Wittekindt" }]
 requires-python = ">=3.11"
