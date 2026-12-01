@@ -111,6 +111,17 @@ def test_choosing_an_estimator_selects_it_and_its_source_channel(qtbot):
     assert panel.source_box.currentData() == "fluorescence"
 
 
+def test_choosing_bright_worm_selects_brightfield_and_disables_polarity(qtbot):
+    panel, store, _ = _panel(qtbot)
+    idx = panel.estimator_box.findData("bright_worm")
+    assert idx >= 0
+    panel.estimator_box.setCurrentIndex(idx)
+    assert store.state.estimator == "bright_worm"
+    assert store.state.source_channel == "behaviour"
+    assert panel.source_box.currentData() == "behaviour"
+    assert not panel.polarity_box.isEnabled()
+
+
 def test_focus_buttons(qtbot):
     panel, store, effects = _panel(qtbot)
     _click(qtbot, panel.set_focus_button)

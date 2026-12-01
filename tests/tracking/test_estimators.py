@@ -5,7 +5,7 @@ import pytest
 
 from wormspy.sim.render import ImageGeometry, render_behaviour, render_fluorescence
 from wormspy.sim.worm import SyntheticWorm
-from wormspy.tracking.estimators import BrightMarker, DarkObject
+from wormspy.tracking.estimators import BrightMarker, BrightWorm, DarkObject
 
 GEOM = ImageGeometry(width_px=480, height_px=300, um_per_px=3.0)
 DARK = DarkObject(background_sigma_px=40.0, min_area_px=200)   # automatic threshold
@@ -102,6 +102,64 @@ def test_bright_polarity_tracks_a_bright_worm_on_dark_background_in_8bit_and_16b
     empty_16 = np.full(bright_16.shape, 1000, dtype=np.uint16)
     assert DarkObject(background_sigma_px=40.0, min_area_px=200,
                       polarity="bright")(empty_16).point_px is None
+
+
+# --- bright worm (CLAHE + Otsu + Canny edges) -----------------------------------------------
+
+def test_bright_worm_tracks_bright_worm_on_dark_background():
+    worm = _worm()
+    dark_bf = render_behaviour(worm, worm.centroid, GEOM, background=200, body=80,
+                               noise_sigma=2.0, rng=np.random.default_rng(7))
+    truth = _mask_centroid(dark_bf)
+    bright_8 = (255 - dark_bf).astype(np.uint8)
+    est = BrightWorm(min_area_px=200)(bright_8)
+    assert est.point_px == pytest.approx(truth, abs=3.0)
+    assert est.area_px > 1000
+    assert est.mask is not None and est.mask.shape == (GEOM.height_px, GEOM.width_px)
+    assert est.mask.dtype == bool
+    assert est.threshold is not None and est.threshold > 0
+
+
+def test_bright_worm_supports_16bit_frames():
+    worm = _worm()
+    dark_bf = render_behaviour(worm, worm.centroid, GEOM, background=200, body=80,
+                               noise_sigma=2.0, rng=np.random.default_rng(8))
+    truth = _mask_centroid(dark_bf)
+    bright_16 = ((255 - dark_bf.astype(np.uint16)) * 20 + 1000).astype(np.uint16)
+    est = BrightWorm(min_area_px=200)(bright_16)
+    assert est.point_px == pytest.approx(truth, abs=3.0)
+
+
+def test_bright_worm_reports_nothing_on_uniform_empty_frames():
+    empty_8 = np.full((GEOM.height_px, GEOM.width_px), 15, dtype=np.uint8)
+    empty_16 = np.full((GEOM.height_px, GEOM.width_px), 1000, dtype=np.uint16)
+    est = BrightWorm(min_area_px=200)
+    assert est(empty_8).point_px is None
+    assert est(empty_16).point_px is None
+
+
+def test_bright_worm_respects_min_and_max_area_px():
+    worm = _worm()
+    dark_bf = render_behaviour(worm, worm.centroid, GEOM, background=200, body=80)
+    bright_8 = (255 - dark_bf).astype(np.uint8)
+    assert BrightWorm(min_area_px=500_000)(bright_8).point_px is None
+    assert BrightWorm(min_area_px=200, max_area_px=500)(bright_8).point_px is None
+
+    speck = np.zeros((GEOM.height_px, GEOM.width_px), dtype=np.uint8)
+    speck[145:155, 235:245] = 220
+    assert BrightWorm(min_area_px=3000)(speck).point_px is None
+
+
+def test_bright_worm_handles_uneven_illumination_at_full_resolution():
+    full_geom = ImageGeometry(width_px=960, height_px=600, um_per_px=1.5)
+    worm = _worm(seed=3)
+    dark_bf = render_behaviour(worm, worm.centroid, full_geom, background=200, body=80)
+    truth = _mask_centroid(dark_bf)
+    bright = (255 - dark_bf).astype(np.float32)
+    gradient = np.linspace(-35, 35, full_geom.width_px)[None, :]
+    uneven = np.clip(bright + gradient, 0, 255).astype(np.uint8)
+    est = BrightWorm(min_area_px=1000)(uneven)
+    assert est.point_px == pytest.approx(truth, abs=8.0)
 
 
 # --- bright marker (fluorescence) ---------------------------------------------------------------

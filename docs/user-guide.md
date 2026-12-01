@@ -462,6 +462,18 @@ actually is.
 4. Removes specks, then keeps **the largest dark blob of at least `min_area_px`**. Its centre
    is the tracked point. The blob is what **Mask** shows.
 
+**Brightfield bright worm** (`[tracking.bright_worm]`)
+1. Downsamples by `downsample` (default 2) and applies **CLAHE** (`clahe_clip_limit`,
+   `clahe_grid_size`) to enhance local contrast for a bright worm on a dark background.
+2. Uses **Otsu's threshold** to find the bright worm core, isolating the largest dilated region.
+3. Detects **Canny edges** (`canny_low`, `canny_high`), confirms edges overlapping the Otsu core,
+   and grows them along connected edges (`edge_grow_iterations`, `boundary_dilate_iterations`)
+   so dimmer head/tail tips are recovered even when uneven illumination leaves only part of the
+   worm above Otsu.
+4. Closes and fills the largest outer contour, removes small spurs via morphological opening, and
+   keeps the largest component meeting `min_area_px` (and optional `max_area_px`). Its centroid
+   is the tracked point.
+
 **Fluorescent marker** (`[tracking.bright_marker]`)
 1. Smooths the frame slightly (`spot_sigma_px`) to average out shot noise.
 2. **Sets the threshold from the frame's own statistics:** background (median) +
@@ -490,8 +502,9 @@ position the stage steered toward, whether it was accepted, and the status. See
 [recording-format.md](recording-format.md).
 
 ### Tuning
-All settings above are in `rig.toml`, under `[tracking.servo]`, `[tracking.dark_object]` and
-`[tracking.bright_marker]`. Each is listed there with its default and a one-line explanation.
+All settings above are in `rig.toml`, under `[tracking.servo]`, `[tracking.dark_object]`,
+`[tracking.bright_worm]` and `[tracking.bright_marker]`. Each is listed there with its default
+and a one-line explanation.
 Restart WormsPy after editing. A mistyped name or an impossible value stops WormsPy at startup
 with a message naming the key.
 

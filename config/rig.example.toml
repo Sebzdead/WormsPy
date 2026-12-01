@@ -95,6 +95,17 @@ background_sigma_px = 150      # illumination flattening scale; well above the w
 downsample = 2                 # work at 1/2 resolution (faster; the centroid stays sub-pixel)
 polarity = "dark"              # "dark" (dark worm on bright) or "bright" (bright worm on dark)
 
+[tracking.bright_worm]         # "Brightfield bright worm" (CLAHE + Otsu + Canny edges)
+downsample = 2                 # work at 1/2 resolution for speed
+clahe_clip_limit = 2.0         # local contrast enhancement clip limit
+clahe_grid_size = 8            # CLAHE tile grid size (N × N)
+canny_low = 10                 # Canny hysteresis lower threshold
+canny_high = 70                # Canny hysteresis upper threshold
+edge_grow_iterations = 50      # iterations to grow core-confirmed edges along Canny edges
+boundary_dilate_iterations = 10 # dilation iterations on the edge boundary before closing
+min_area_px = 3000             # smaller blobs are debris, not a worm
+# max_area_px = 120000         # optional: ignore blobs larger than this
+
 [tracking.bright_marker]       # "Fluorescent marker"
 k_sigma = 8.0                  # threshold = background + k_sigma × noise (automatic per frame)
 spot_sigma_px = 2.0            # about the marker's radius; smooths shot noise

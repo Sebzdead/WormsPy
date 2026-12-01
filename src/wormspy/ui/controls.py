@@ -29,8 +29,14 @@ from wormspy.ui import theme
 from wormspy.ui.bridge import StateBridge
 from wormspy.ui.camera_card import CameraCard
 
-ESTIMATORS = (("dark_object", "Brightfield silhouette", "behaviour"),
-              ("bright_marker", "Fluorescent marker", "fluorescence"))
+ESTIMATORS = (
+    ("dark_object", "Brightfield silhouette", "behaviour",
+     "Background-subtracted Otsu threshold for dark or bright worms in brightfield"),
+    ("bright_worm", "Brightfield bright worm", "behaviour",
+     "CLAHE + Otsu + Canny edge-guided segmentation for a bright worm on a dark background"),
+    ("bright_marker", "Fluorescent marker", "fluorescence",
+     "Noise-adaptive threshold tracking the brightest fluorescent spot"),
+)
 SOURCES = (("behaviour", "Brightfield camera", "behaviour"),
            ("fluorescence", "Fluorescence camera", "fluorescence"))
 POLARITIES = (("dark", "Dark on bright"), ("bright", "Bright on dark"))
@@ -154,8 +160,9 @@ class ControlPanel(QWidget):
         trk.setVerticalSpacing(6)
         trk.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.estimator_box = QComboBox()
-        for key, label, _source in ESTIMATORS:
+        for index, (key, label, _source, tip) in enumerate(ESTIMATORS):
             self.estimator_box.addItem(label, key)
+            self.estimator_box.setItemData(index, tip, Qt.ItemDataRole.ToolTipRole)
         self.source_box = QComboBox()
         for key, label, _role in self._sources:
             self.source_box.addItem(label, key)
@@ -260,7 +267,7 @@ class ControlPanel(QWidget):
 
     def _estimator_chosen(self, _index: int) -> None:
         name = self.estimator_box.currentData()
-        preferred_role = next(src for key, _label, src in ESTIMATORS if key == name)
+        preferred_role = next(src for key, _label, src, _tip in ESTIMATORS if key == name)
         default_source = next(
             (key for key, _label, role in self._sources if role == preferred_role),
             self.source_box.currentData())

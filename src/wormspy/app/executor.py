@@ -30,7 +30,7 @@ from wormspy.core.frames import FrameHub
 from wormspy.core.stage import clamp
 from wormspy.presets import save_presets
 from wormspy.tracking.controller import ServoConfig
-from wormspy.tracking.estimators import BrightMarker, DarkObject, Estimate
+from wormspy.tracking.estimators import BrightMarker, BrightWorm, DarkObject, Estimate
 from wormspy.tracking.tracker import Tracker
 
 PAIRING_TOLERANCE_PERIODS = 0.5
@@ -53,7 +53,10 @@ class Executor:
         self._presets_path = None if presets_path is None else Path(presets_path)
         self._calibration: RigCalibration | None = None
         self._estimators = estimators if estimators is not None else {
-            "dark_object": DarkObject(), "bright_marker": BrightMarker()}
+            "dark_object": DarkObject(),
+            "bright_worm": BrightWorm(),
+            "bright_marker": BrightMarker(),
+        }
         self._servo = servo if servo is not None else ServoConfig()
         self._override = override          # True while the joystick is moving XY
         self._reset_gamepad_cb = reset_gamepad

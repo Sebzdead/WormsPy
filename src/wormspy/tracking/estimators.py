@@ -6,6 +6,10 @@
   (it adapts to the worm's contrast, e.g. a pale L1 larva vs. an adult), never below k·noise
   (so a frame without a worm doesn't split noise into a phantom). A fixed contrast can be set
   instead. The largest blob big enough to be a worm wins; its centroid is the tracked point.
+- BrightWorm: bright worm on a dark background in brightfield (ported from WormsPy v1's
+  `Thresh_Light_Background`). Enhances local contrast with CLAHE, extracts an Otsu core,
+  confirms and grows Canny edges from that core, closes and fills the largest boundary contour,
+  opens to remove spurs, and takes the largest connected component's centroid.
 - BrightMarker: the brightest fluorescent object. The threshold is set from the frame's own
   noise level (median + k·MAD), so a noise-only frame yields nothing instead of a phantom
   target. The tracked point is the intensity-weighted centroid (sub-pixel).
@@ -102,6 +106,104 @@ class DarkObject:
         point = (float(cx * ds + (ds - 1) / 2), float(cy * ds + (ds - 1) / 2))
         return Estimate(point_px=point, area_px=float(best_area), mask=full_mask,
                         threshold=threshold)
+
+
+def _to_uint8(image: np.ndarray) -> np.ndarray:
+    """Convert an arbitrary-depth grayscale image to uint8 for CLAHE and Canny."""
+    if image.dtype == np.uint8:
+        return image
+    arr = image.astype(np.float32)
+    lo, hi = float(arr.min()), float(arr.max())
+    if hi <= lo:
+        return np.zeros(image.shape[:2], dtype=np.uint8)
+    return np.clip((arr - lo) * (255.0 / (hi - lo)), 0, 255).astype(np.uint8)
+
+
+def _largest_component(
+    binary: np.ndarray,
+) -> tuple[np.ndarray | None, int, tuple[float, float] | None]:
+    """Return (uint8 255-mask, area_px, (cx, cy)) for the largest 8-connected foreground blob."""
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary)
+    if count <= 1:
+        return None, 0, None
+    best = int(np.argmax(stats[1:, cv2.CC_STAT_AREA])) + 1
+    mask = np.where(labels == best, np.uint8(255), np.uint8(0))
+    cx, cy = centroids[best]
+    return mask, int(stats[best, cv2.CC_STAT_AREA]), (float(cx), float(cy))
+
+
+@dataclass(frozen=True)
+class BrightWorm:
+    """Bright worm on a dark background via CLAHE, Otsu core, and Canny edge-guided fill."""
+
+    name = "bright_worm"
+    downsample: int = 2
+    clahe_clip_limit: float = 2.0
+    clahe_grid_size: int = 8
+    canny_low: float = 10.0
+    canny_high: float = 70.0
+    edge_grow_iterations: int = 50
+    boundary_dilate_iterations: int = 10
+    min_area_px: float = 3000.0
+    max_area_px: float | None = None
+
+    def __call__(self, image: np.ndarray) -> Estimate:
+        height, width = image.shape[:2]
+        ds = self.downsample
+        small = cv2.resize(
+            _to_uint8(image),
+            (max(1, width // ds), max(1, height // ds)),
+            interpolation=cv2.INTER_AREA,
+        )
+
+        clahe = cv2.createCLAHE(
+            clipLimit=self.clahe_clip_limit,
+            tileGridSize=(self.clahe_grid_size, self.clahe_grid_size),
+        )
+        enhanced = clahe.apply(small)
+        otsu_thresh, core = cv2.threshold(enhanced, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        kernel_big = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        core_dilated_big = cv2.dilate(core, kernel_big, iterations=10)
+        worm_region, _, _ = _largest_component(core_dilated_big)
+        if worm_region is not None:
+            core = cv2.bitwise_and(core, worm_region)
+
+        edges = cv2.Canny(enhanced, self.canny_low, self.canny_high)
+        confirmed = cv2.bitwise_and(core, edges)
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        confirmed_grown = cv2.dilate(confirmed, kernel, iterations=self.edge_grow_iterations)
+        extended = cv2.bitwise_and(confirmed_grown, edges)
+        boundary = cv2.bitwise_or(confirmed, extended)
+        boundary = cv2.dilate(boundary, kernel, iterations=self.boundary_dilate_iterations)
+
+        largest_boundary, _, _ = _largest_component(boundary)
+        if largest_boundary is not None:
+            boundary = largest_boundary
+
+        kernel_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15))
+        boundary = cv2.morphologyEx(boundary, cv2.MORPH_CLOSE, kernel_close, iterations=3)
+        contours, _ = cv2.findContours(boundary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if contours:
+            largest_contour = max(contours, key=cv2.contourArea)
+            solid = np.zeros_like(boundary)
+            cv2.drawContours(solid, [largest_contour], -1, 255, -1)
+        else:
+            solid = boundary.copy()
+
+        solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, kernel, iterations=5)
+        final_mask, area_small, centroid = _largest_component(solid)
+        if final_mask is None or centroid is None:
+            return Estimate(point_px=None, threshold=float(otsu_thresh))
+
+        area_px = float(area_small * ds * ds)
+        if area_px < self.min_area_px or (self.max_area_px is not None and area_px > self.max_area_px):
+            return Estimate(point_px=None, threshold=float(otsu_thresh))
+
+        full_mask = cv2.resize(final_mask, (width, height), interpolation=cv2.INTER_NEAREST).astype(bool)
+        cx, cy = centroid
+        point = (float(cx * ds + (ds - 1) / 2), float(cy * ds + (ds - 1) / 2))
+        return Estimate(point_px=point, area_px=area_px, mask=full_mask, threshold=float(otsu_thresh))
 
 
 @dataclass(frozen=True)

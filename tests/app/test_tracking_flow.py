@@ -16,11 +16,12 @@ from wormspy.sim.render import ImageGeometry
 from wormspy.sim.rig import ChannelSpec, SimRig
 from wormspy.sim.stage import SimStage
 from wormspy.sim.worm import SyntheticWorm
-from wormspy.tracking.estimators import BrightMarker, DarkObject
+from wormspy.tracking.estimators import BrightMarker, BrightWorm, DarkObject
 
 GEOM = ImageGeometry(width_px=320, height_px=200, um_per_px=4.5)
 START = (25_000.0, 25_000.0)
 ESTIMATORS = {"dark_object": DarkObject(background_sigma_px=30.0, min_area_px=300.0),
+              "bright_worm": BrightWorm(min_area_px=200.0, edge_grow_iterations=10),
               "bright_marker": BrightMarker(spot_sigma_px=1.0)}
 
 
@@ -125,3 +126,30 @@ def test_the_joystick_overrides_tracking(tmp_path):
     _wait(lambda: store.state.tracking is TrackingStatus.TRACKING)
     store.dispatch(C.StopLive())
     executor.wait_idle()
+
+
+def test_bright_worm_tracks_and_logs_estimator_name(tmp_path):
+    from dataclasses import replace as dc_replace
+    store, executor, handle, worm = _app(tmp_path)
+    orig_deliver = handle.rig.follower_camera.deliver
+    handle.rig.follower_camera.deliver = lambda frame: orig_deliver(
+        dc_replace(frame, image=(255 - frame.image).astype("uint8")))
+    store.dispatch(C.StartLive())
+    store.dispatch(C.NewSession(metadata={"animal_id": "w_bright"}))
+    _wait(lambda: store.state.session_dir is not None)
+    store.dispatch(C.SelectEstimator(name="bright_worm", source_channel="behaviour"))
+    store.dispatch(C.SetTracking(enabled=True))
+    executor.wait_idle()
+    store.dispatch(C.StartRecording())
+    executor.wait_idle()
+    _sim_seconds(handle, 5.0)
+    assert store.state.tracking is TrackingStatus.TRACKING
+    assert _offset(handle, worm) < 250
+    store.dispatch(C.StopRecording())
+    store.dispatch(C.StopLive())
+    executor.wait_idle()
+    rec = Path(store.state.session_dir) / "rec-001"
+    with open(rec / "tracking.csv", newline="") as fh:
+        tracking = list(csv.DictReader(fh))
+    assert len(tracking) > 10
+    assert {r["estimator"] for r in tracking} == {"bright_worm"}

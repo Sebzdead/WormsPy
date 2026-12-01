@@ -67,7 +67,7 @@ frames when busy, so this file can have gaps. Join it to `frames.csv` on `frame_
 | `frame_index` | The frame the estimate was made on (empty if it fell outside the recording). |
 | `source_channel` | Which camera the tracker was watching. |
 | `frame_id`, `capture_ts` | That frame's camera frame ID and host capture time. |
-| `estimator` | `dark_object` (brightfield silhouette) or `bright_marker` (fluorescent marker). |
+| `estimator` | `dark_object` (brightfield silhouette), `bright_worm` (brightfield bright worm), or `bright_marker` (fluorescent marker). |
 | `target_px_x`, `target_px_y` | The detected target in that camera's pixels (x = column, y = row). Empty if nothing was found. |
 | `worm_x_um`, `worm_y_um` | The stage position that would centre the target in the source camera. |
 | `accepted` | 1 if the estimate passed the plausibility check and drove the stage. |

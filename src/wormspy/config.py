@@ -14,7 +14,7 @@ from wormspy.control import commands as C
 from wormspy.control.gamepad import DEFAULT_BUTTONS, StickConfig
 from wormspy.presets import CameraSettings, exposure_budget_us
 from wormspy.tracking.controller import ServoConfig
-from wormspy.tracking.estimators import POLARITIES, BrightMarker, DarkObject
+from wormspy.tracking.estimators import POLARITIES, BrightMarker, BrightWorm, DarkObject
 
 AXES = ("x", "y", "z")
 # Travel of the reference rig: 2× Zaber TSB60E (50.4 mm) and VSR20A (20 mm). Narrow Z in
@@ -117,6 +117,7 @@ class TrackingConfig:
     """Servo gains and estimator thresholds (ADR 0008), tuned per rig and per experiment."""
     servo: ServoConfig = field(default_factory=ServoConfig)
     dark_object: DarkObject = field(default_factory=DarkObject)
+    bright_worm: BrightWorm = field(default_factory=BrightWorm)
     bright_marker: BrightMarker = field(default_factory=BrightMarker)
 
 
@@ -247,7 +248,7 @@ def _tuned(cls, raw: dict, key: str, auto: tuple[str, ...] = (),
 
 
 def _tracking(raw: dict, stage: StageConfig) -> TrackingConfig:
-    unknown = set(raw) - {"servo", "dark_object", "bright_marker"}
+    unknown = set(raw) - {"servo", "dark_object", "bright_worm", "bright_marker"}
     if unknown:
         raise ConfigError(f"tracking: unknown section(s) {sorted(unknown)}")
     servo = _tuned(ServoConfig, raw.get("servo", {}), "tracking.servo")
@@ -259,8 +260,15 @@ def _tracking(raw: dict, stage: StageConfig) -> TrackingConfig:
                           "velocity_smoothing ≤ 1")
     dark = _tuned(DarkObject, raw.get("dark_object", {}), "tracking.dark_object",
                   auto=("threshold",), choices={"polarity": POLARITIES})
+    bright_worm = _tuned(BrightWorm, raw.get("bright_worm", {}), "tracking.bright_worm")
+    if bright_worm.canny_low >= bright_worm.canny_high:
+        raise ConfigError(
+            f"tracking.bright_worm: canny_low ({bright_worm.canny_low:g}) must be below "
+            f"canny_high ({bright_worm.canny_high:g})"
+        )
     marker = _tuned(BrightMarker, raw.get("bright_marker", {}), "tracking.bright_marker")
-    return TrackingConfig(servo=servo, dark_object=dark, bright_marker=marker)
+    return TrackingConfig(servo=servo, dark_object=dark, bright_worm=bright_worm,
+                          bright_marker=marker)
 
 
 def _stage(raw: dict) -> StageConfig:

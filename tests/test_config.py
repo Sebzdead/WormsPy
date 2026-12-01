@@ -131,19 +131,21 @@ def test_bad_camera_settings_are_rejected_by_name(tmp_path, text, message):
 
 def test_tracking_defaults_match_the_code_defaults(tmp_path):
     from wormspy.tracking.controller import ServoConfig
-    from wormspy.tracking.estimators import BrightMarker, DarkObject
+    from wormspy.tracking.estimators import BrightMarker, BrightWorm, DarkObject
     tracking = load_config(_write(tmp_path, "")).tracking
     assert tracking.servo == ServoConfig()
     assert tracking.dark_object == DarkObject() and tracking.dark_object.threshold is None
+    assert tracking.bright_worm == BrightWorm()
     assert tracking.bright_marker == BrightMarker()
 
 
 def test_the_example_config_spells_out_every_tracking_default():
     from wormspy.tracking.controller import ServoConfig
-    from wormspy.tracking.estimators import BrightMarker, DarkObject
+    from wormspy.tracking.estimators import BrightMarker, BrightWorm, DarkObject
     tracking = load_config(EXAMPLE).tracking
-    assert (tracking.servo, tracking.dark_object, tracking.bright_marker) == (
-        ServoConfig(), DarkObject(), BrightMarker())
+    assert (tracking.servo, tracking.dark_object, tracking.bright_worm,
+            tracking.bright_marker) == (
+        ServoConfig(), DarkObject(), BrightWorm(), BrightMarker())
 
 
 def test_tracking_values_are_read_from_the_file(tmp_path):
@@ -155,12 +157,22 @@ lost_after_misses = 5
 threshold = 30
 max_area_px = 50000
 polarity = "bright"
+[tracking.bright_worm]
+clahe_clip_limit = 3.0
+canny_low = 15
+canny_high = 90
+edge_grow_iterations = 40
+max_area_px = 100000
 [tracking.bright_marker]
 k_sigma = 6
 """)).tracking
     assert tracking.servo.gain_per_s == 3.5 and tracking.servo.lost_after_misses == 5
     assert tracking.dark_object.threshold == 30 and tracking.dark_object.max_area_px == 50000
     assert tracking.dark_object.polarity == "bright"
+    assert tracking.bright_worm.clahe_clip_limit == 3.0
+    assert tracking.bright_worm.canny_low == 15 and tracking.bright_worm.canny_high == 90
+    assert tracking.bright_worm.edge_grow_iterations == 40
+    assert tracking.bright_worm.max_area_px == 100000
     assert tracking.bright_marker.k_sigma == 6
 
 
@@ -171,6 +183,9 @@ k_sigma = 6
     ("[tracking.servo]\nmax_speed_um_s = 5000", "stage.max_speed_um_s"),
     ("[tracking.dark_object]\nthreshold = 'otsu'", '"auto"'),
     ("[tracking.dark_object]\npolarity = 'auto'", "polarity"),
+    ("[tracking.bright_worm]\ncanny_low = 80\ncanny_high = 50", "canny_low"),
+    ("[tracking.bright_worm]\nclahe_grid_size = 4.5", "whole number"),
+    ("[tracking.bright_worm]\nthreshold = 10", "unknown key"),
     ("[tracking.bright_marker]\nthreshold = 'auto'", "unknown key"),
     ("[tracking.estimator]\nx = 1", "unknown section"),
 ])
