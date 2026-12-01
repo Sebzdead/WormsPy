@@ -4,22 +4,23 @@ All notable changes to WormsPy are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-11-29
+## [2.0.0] - 2026-12-01
 
 WormsPy 2.0 is a complete rewrite of the control, acquisition, calibration, tracking, and review stack as a single-process desktop application, verified on the microscope rig.
 
 ### Added
-- **Desktop Application (`wormspy`):** PySide6 + pyqtgraph UI (`MainWindow`) featuring dual native-aspect live feeds, log-scale exposure histograms, draggable display level handles, colour LUTs, **Auto levels**, saturation alerts (`>= 65500` for `uint16`, `255` for `uint8`), camera presets (`presets.json`), and a non-resizing scrollable right-hand alarm checklist.
+- **Desktop Application (`wormspy`):** PySide6 + pyqtgraph UI (`MainWindow`) featuring dual native-aspect live feeds, log-scale exposure histograms, draggable display level handles, colour LUTs, **Auto levels**, saturation alerts (`>= 65500` for `uint16`, `255` for `uint8`), camera presets (`presets.json`), a non-resizing scrollable right-hand alarm checklist, and a 6-card control bar (`SESSION | STAGE POSITION | CAMERAS | TRACKING | RECORDING | FOCUS & CALIBRATION`).
 - **Synchronised Dual-Camera Acquisition:** Exact 1:1 frame-paired acquisition (`hardware` GPIO trigger or frame-locked `software` pacer) supporting Teledyne FLIR Blackfly S (`BFS-U3-*`) and Gen1 Blackfly (`BFLY-U3-*`) cameras, with per-frame `pair_skew_ns` and drop accounting.
 - **Self-Describing Open Recording Format:** Raw 16-bit BigTIFF fluorescence (`gcamp.tif`), lossless FFV1 8-bit behaviour video (`brightfield.mkv`), per-frame telemetry/event spine (`frames.csv`), tracking diagnostics (`tracking.csv`), and JSON metadata (`session.json`, `recording.json`), readable via `wormspy.reader` (`open_recording`, `open_session`).
 - **Automated Stage Calibration & Inter-Camera Registration:** 6-move unidirectional anti-backlash phase-correlation routine solving per-camera `matrix_px_per_um` and cross-camera `origin_px` (`config/calibration.json`), enabling click-to-centre and cross-camera target overlays.
 - **Closed-Loop Velocity-Servo Tracking & Gamepad Control:**
-  - `dark_object` estimator (illumination-flattened automatic Otsu threshold with `dark`/`bright` polarity and live **Mask** overlay) and `bright_marker` estimator.
+  - `dark_object` estimator (illumination-flattened automatic Otsu threshold with `dark`/`bright` polarity and live **Mask** overlay), `bright_worm` estimator (CLAHE + Otsu core + Canny edge-guided boundary growth), and `bright_marker` estimator.
   - Absolute plate-position velocity servo with feed-forward, deadband, acceleration limiting, plausibility gating, `Target lost` recovery, and instant joystick override.
   - **Hold Focus** (`SetFocus` / `ReturnToFocus`) and firmware-enforced `stage.safe_range_um` limits on Zaber XY/Z controllers.
-- **Global Plate View (`WormTraffic`):** Optional third overview camera window (`OverviewWindow`) with real-time multi-worm tracking, live high-magnification FOV box, click-to-jump stage navigation, 4-point calibration wizard, and legacy YAML import.
+- **Interactive Stage Position Grid (`StagePositionCard`):** XY motor range grid with dashed quadrant target lines, 1 Hz red-dot position readout, hover coordinates, and click-to-move stage navigation.
 - **Session Review & Analysis Pipelines (`wormspy-review`):** Frame-synced dual-channel session browser and playback UI with world trajectory plots, clickable event markers, calcium stats (`median`, `p99.9`, `SNR`, `sat %`, `z-moved %`, `Over time` trace), and background pipeline execution (`World trajectory / Tierpsy`, `RIA-Segmentation export`, `Classical neuron segmentation`).
-- **Simulated Rig (`--sim`):** Full closed-loop simulated hardware rig (synthetic crawling worm, calibration slide, and multi-worm overview plate) for hardware-free testing and development across Windows, macOS, and Linux.
+- **Simulated Rig (`--sim`):** Full closed-loop simulated hardware rig (synthetic crawling worm and calibration slide) for hardware-free testing and development across Windows, macOS, and Linux.
+- **Windows Standalone Executables (`wormspy.exe`, `wormspy-review.exe`):** PyInstaller release bundle (`WormsPy-2.0.0-win64.zip`) with drop-in `PySpin` helper (`install-pyspin.bat`) and GitHub Actions release workflow.
 - **Documentation & Test Suite:** Comprehensive [`docs/user-guide.md`](docs/user-guide.md), [`docs/recording-format.md`](docs/recording-format.md), [`docs/rework/rig-bringup.md`](docs/rework/rig-bringup.md), [`CONTEXT.md`](CONTEXT.md), ADRs (`docs/adr/`), and automated unit/UI tests (`pytest`, `ruff`).
 
 ### Changed

@@ -77,9 +77,10 @@ code and ADRs (`docs/adr/`), not here. Scope of the rework: `docs/rework/require
 ## Tracking
 
 - **Target estimator**: a pluggable function that maps a frame to a tracked point (or "none").
-  Each estimator has a configurable **source channel**. v1 ships two:
-  - **Dark-object threshold**: brightfield silhouette on a light background.
-  - **Bright-marker threshold**: brightest fluorescent object.
+  Each estimator has a configurable **source channel**. Three built-in estimators ship:
+  - **Dark-object threshold** (`dark_object`): brightfield silhouette (dark or bright polarity).
+  - **Bright-worm CLAHE + Canny** (`bright_worm`): bright worm on dark background using local contrast and edge growth.
+  - **Bright-marker threshold** (`bright_marker`): brightest fluorescent object.
 
   Pose estimators (e.g. DeepLabCut, to track the nose or nerve ring) are plugins added later.
 - **Setpoint**: where the tracked point is held. Always the centre of the field of view. Body-frame
@@ -126,6 +127,8 @@ code and ADRs (`docs/adr/`), not here. Scope of the rework: `docs/rework/require
   space. There is at most one alarm per kind. It stays until acknowledged or cleared by its source.
 - **Click-to-centre**: double-clicking a point on either live view moves the stage so that point sits at the
   centre of the field of view (uses calibration).
+- **Stage Position grid**: an interactive XY map of `[stage.safe_range_um]` with dashed quadrant target
+  lines and a 1 Hz red-dot position display; clicking anywhere in the grid dispatches `MoveStageXY`.
 
 ## Development
 

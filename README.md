@@ -13,7 +13,6 @@
 
 </div>
 
-<!-- TODO(media): replace media/Wormspy.png with your refreshed WormsPy 2.0 composite PNG (updated desktop UI inset, "Tube Lens" label fix, light card background for GitHub Dark Mode). -->
 <p align="center">
   <img src="media/Wormspy.png" alt="WormsPy dual-camera tracking epifluorescence microscope hardware and desktop UI overview" width="900">
 </p>
@@ -96,18 +95,13 @@ Examples captured on the WormsPy hardware platform and analyzed with frame-synce
 - **Live inspection without altering raw data:** Side-by-side feeds at native sensor aspect ratio with log-scale intensity histograms (`0–65535` uint16 / `0–255` uint8), draggable display handles, colour LUTs, **Auto levels**, and real-time saturation warnings (`>= 65500` for `uint16`, `255` for `uint8`).
 - **Camera presets:** Save and switch named combinations of frame rate, exposure, and gain from the **CAMERAS** card (`presets.json`), automatically locked during tracking, calibration, and recording.
 
-> **Media slot — Live View & Recording (`media/ui-live-view.png` + MP4 embed):** Drop in `media/ui-live-view.png` and your GitHub-hosted `live-tracking-recording.mp4` link below, then uncomment.
-<!--
-![WormsPy 2.0 live view during synchronised tracking and recording](media/ui-live-view.png)
-https://github.com/user-attachments/assets/<YOUR_LIVE_TRACKING_RECORDING_MP4_ID>
--->
-
 ---
 
 ### 2. Closed-Loop Tracking, Gamepad Control & Hold Focus
 
-- **Two built-in target estimators:**
+- **Three built-in target estimators:**
   - **Brightfield silhouette (`dark_object`):** Illumination-flattened contrast map with automatic per-frame Otsu thresholding (floored at `k_sigma` × noise), supporting both **Dark on bright** and **Bright on dark** polarity, with a live **Mask** overlay to verify segmentation.
+  - **Brightfield bright worm (`bright_worm`):** CLAHE + Otsu core detection with Canny edge-guided boundary growth for bright worms on a dark background.
   - **Fluorescent marker (`bright_marker`):** Adaptive `median + k_sigma × noise` detection tracking the brightest sub-pixel spot on a fluorescence channel.
 - **Smooth velocity-servo tracking:** Computes an absolute plate setpoint from the stage position *at the exact frame exposure time* plus calibrated pixel error, driving the Zaber stage via velocity commands with feed-forward, deadband, and acceleration ramps.
 - **Plausibility gate & automatic recovery:** Physically impossible jumps (debris, eggs, colliding worms) are rejected; after a brief miss window (`Target lost`), the stage ramps smoothly to rest and resumes automatically when the animal reappears.
@@ -123,12 +117,6 @@ https://github.com/user-attachments/assets/<YOUR_LIVE_TRACKING_RECORDING_MP4_ID>
 | **Y** | Set focus | Stores the current Z plane |
 | **A** | Return to focus | Moves Z smoothly back to the stored focus plane |
 
-> **Media slot — Tracking, Override & Click-to-Centre (`media/ui-tracking.png` + MP4 embed):** Drop in `media/ui-tracking.png` and your GitHub-hosted `tracking-override-centre.mp4` link below, then uncomment.
-<!--
-![WormsPy 2.0 closed-loop tracking and mask overlay](media/ui-tracking.png)
-https://github.com/user-attachments/assets/<YOUR_TRACKING_OVERRIDE_CENTRE_MP4_ID>
--->
-
 ---
 
 ### 3. Automated Stage Calibration & Inter-Camera Registration
@@ -141,10 +129,10 @@ Results are written atomically to `config/calibration.json` and snapshotted into
 
 ### 4. Interactive Stage Position Grid
 
-The **STAGE POSITION** card sits beside **SESSION** and shows the configured XY stage travel range with dashed quadrant target lines:
+The bottom control bar is ordered `SESSION | STAGE POSITION | CAMERAS | TRACKING | RECORDING | FOCUS & CALIBRATION`. The **STAGE POSITION** card sits directly beside **SESSION** and shows the configured `[stage.safe_range_um]` XY travel range with subtle sub-grid lines and **dashed quadrant target lines**:
 
-- **1 Hz motor readout:** A red dot shows the stage's current XY position within its safe range.
-- **Click-to-move navigation:** Click anywhere on the grid to slew the Zaber XY stage smoothly to that coordinate.
+- **1 Hz motor readout:** A red dot shows the stage's current XY position within its safe range, with live hover coordinates in mm.
+- **Click-to-move navigation:** Click anywhere on the grid to show an amber target ring and slew the Zaber XY stage smoothly to that coordinate (turns tracking off automatically on click; locked while recording or calibrating).
 
 ---
 
@@ -162,11 +150,6 @@ uv run --no-sync wormspy-review path/to/WormsPy_data/2026-09-28_N2-3/rec-001
 - **World Trajectory & Event Markers:** Plots the animal's plate path in stage µm (upgrading automatically to reconstructed Tierpsy world coordinates once run), with clickable amber event markers.
 - **Calcium Summary & Time Trace:** Displays `median`, `p99.9`, `SNR`, `sat %`, and `z-moved %`, plus an **Over time** trace synced to the playback cursor.
 - **Built-in Pipeline Queue:** Check and configure **World trajectory / Tierpsy**, **RIA-Segmentation export**, or **Classical neuron segmentation** per recording and execute **Run this recording** or **Run all queued** in the background.
-
-> **Media slot — Session Review & Pipelines (`media/ui-review.png`):** Drop in `media/ui-review.png` below, then uncomment.
-<!--
-![wormspy-review session browser, synced dual-channel playback, trajectory, and analysis pipelines](media/ui-review.png)
--->
 
 ---
 
@@ -282,7 +265,7 @@ See the **[User Guide](docs/user-guide.md)** for full step-by-step operation and
 | **Architecture** | Flask backend + Angular browser UI | Single-process PySide6 + pyqtgraph desktop application |
 | **Camera Sync** | Independent acquisition loops | 1:1 hardware GPIO trigger (`hardware`) or frame-locked software trigger (`software`) with per-frame drop & skew accounting |
 | **Calibration** | Hand-measured FOV constants | Automated 6-move anti-backlash phase-correlation + cross-camera registration (`calibration.json`) |
-| **Tracking** | Relative stage steps | Absolute world-position velocity servo with feed-forward, Otsu silhouette / marker estimators, and instant joystick override |
+| **Tracking** | Relative stage steps | Absolute world-position velocity servo with feed-forward, Otsu silhouette / CLAHE+Canny bright-worm / fluorescent marker estimators, and instant joystick override |
 | **Plate Navigation** | Separate prototype script | Integrated **STAGE POSITION** XY motor grid with 1 Hz readout & click-to-move |
 | **Post-Acquisition** | External scripts | Built-in `wormspy-review` player, `wormspy.reader` library, and queued Tierpsy / RIA / neuron pipelines |
 | **Development & Testing** | Hardware required | Full closed-loop simulated rig (`--sim`) + automated unit/UI test suite |

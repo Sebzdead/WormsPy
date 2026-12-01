@@ -92,13 +92,13 @@ alarm says so. The joystick, tracking and calibration need the stage.
 ## 3. The main window
 
 ```
-┌ WormsPy v2  [LIVE] [● REC rec-002] [TRACKING]      X · Y · Z µm   fps   GB free ┐
-│ ┌──────── Brightfield ─────────┐ ┌──────── Fluorescence ────────┐ ┌── ALARMS ─┐ │
-│ │        live feed             │ │        live feed             │ │ (when     │ │
-│ └──────────────────────────────┘ └──────────────────────────────┘ │  active)  │ │
-│  histogram + LUT                  histogram + LUT                 └───────────┘ │
-│ [SESSION] [STAGE POSITION] [CAMERAS] [TRACKING] [RECORDING] [FOCUS & CALIBRATION]│
-└─────────────────────────────────────────────────────────────────────────────────┘
+┌ WormsPy v2  [LIVE] [● REC rec-002] [TRACKING]        X · Y · Z µm   fps   GB free ┐
+│ ┌──────── Brightfield ─────────┐ ┌──────── Fluorescence ────────┐ ┌── ALARMS ───┐ │
+│ │        live feed             │ │        live feed             │ │ (when       │ │
+│ └──────────────────────────────┘ └──────────────────────────────┘ │  active)    │ │
+│  histogram + LUT                  histogram + LUT                 └─────────────┘ │
+│ [SESSION] [STAGE POSITION] [CAMERAS] [TRACKING] [RECORDING] [FOCUS & CALIBRATION] │
+└───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Header
@@ -108,10 +108,12 @@ alarm says so. The joystick, tracking and calibration need the stage.
   space in the data folder.
 
 ### Stage Position grid
-- **Motor range map.** Shows the configured `[stage.safe_range_um]` XY travel range with dashed
-  quadrant target lines and a red dot updated at 1 Hz showing the current motor position.
-- **Click to move.** Click anywhere inside the grid to move the XY stage smoothly to that
-  position (disabled while recording or calibrating).
+- **Motor range map.** Shows the configured `[stage.safe_range_um]` XY travel range with subtle
+  sub-grid lines, dashed quadrant target lines, hover coordinates in mm, and a red dot updated at
+  1 Hz showing the current motor position.
+- **Click to move.** Click anywhere inside the grid to display a pending target ring and move the
+  XY stage smoothly to that position (automatically turns tracking off if active; disabled while
+  recording or calibrating).
 
 ### Live feeds
 Each feed shows its camera's whole sensor at the camera's aspect ratio; feeds do not pan or
@@ -223,8 +225,9 @@ the metadata you enter, the calibration, and one or more **recordings** (`rec-00
 
 **Find and focus the animal**
 
-4. Place the plate. Find the animal with the **left stick** (XY). The stick is proportional,
-   with fine control near the centre.
+4. Place the plate. Jump quickly across the plate by clicking on the **STAGE POSITION** grid,
+   or find and centre the animal with the **left stick** (XY). The stick is proportional, with
+   fine control near the centre.
 5. Focus with the **right stick** (Z). When it's sharp, press **Set focus**, or **Y** on the
    gamepad, to remember that Z. **Return to focus**, or **A**, goes back to it later. Z never
    leaves the safe range, whatever you do.
@@ -232,7 +235,7 @@ the metadata you enter, the calibration, and one or more **recordings** (`rec-00
 
 **Open the session**
 
-7. Fill in **Animal**, **Operator**, **Condition** and **Notes**, then press **New session**.
+7. Fill in **Condition**, **Animal**, **Operator** and **Notes**, then press **New session**.
    The session folder's name appears next to the button. Fields are saved when you press New
    session; later edits don't change an open session.
 
@@ -240,10 +243,11 @@ the metadata you enter, the calibration, and one or more **recordings** (`rec-00
 
 8. In the TRACKING card, choose the **Target**:
    - **Brightfield silhouette:** the worm's body on the camera (default **Dark on bright**, or switch **Polarity** to **Bright on dark** for darkfield / whole-body fluorescence).
+   - **Brightfield bright worm:** CLAHE + Otsu core detection with Canny edge-guided boundary growth for bright worms on a dark background.
    - **Fluorescent marker:** the brightest spot on a fluorescence camera, e.g. a neuron or a
      co-injection marker.
 
-   **Camera** follows the target; change it only to track on a different camera. Both
+   **Camera** follows the target; change it only to track on a different camera. All three
    targets set their detection threshold automatically on every frame, so there is nothing to
    adjust for a normal session (section 10 explains how, and what to change if needed).
 9. Press **Start tracking**, or **X** on the gamepad. The dot should sit on the worm and the

@@ -59,6 +59,7 @@ A 60 s tracked recording (`600/600` frames) passed with `0` dropped frames in `t
 - [ ] **Z safe range:** with the objective raised, drive Z toward each end of the range with
       the joystick. It stops at the configured limit, clear of the plate and holder.
 - [x] The XY readout in the header changes by the expected distance for a known move.
+- [ ] The **STAGE POSITION** grid red dot tracks XY moves at ~1 Hz, and clicking inside the grid slews the XY stage smoothly within `stage.safe_range_um`.
 
 ## 6. Gamepad
 

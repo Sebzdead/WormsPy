@@ -6,6 +6,10 @@ WormsPy 2 — Windows Standalone Release
 - Double-click wormspy.exe to open the microscope acquisition app.
   If no cameras/config are set up yet, click "Launch in Simulator (--sim)"
   in the startup dialog to try the full interface with a simulated worm.
+  The bottom control bar is ordered:
+  SESSION | STAGE POSITION | CAMERAS | TRACKING | RECORDING | FOCUS & CALIBRATION.
+  Click anywhere in the STAGE POSITION XY grid to move the stage directly
+  within its configured safe range (red dot updates at 1 Hz).
 - Double-click wormspy-review.exe to browse sessions, inspect recordings,
   view calcium statistics, and queue analysis pipelines.
 
