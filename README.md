@@ -95,6 +95,10 @@ Examples captured on the WormsPy hardware platform and analyzed with frame-synce
 - **Live inspection without altering raw data:** Side-by-side feeds at native sensor aspect ratio with log-scale intensity histograms (`0–65535` uint16 / `0–255` uint8), draggable display handles, colour LUTs, **Auto levels**, and real-time saturation warnings (`>= 65500` for `uint16`, `255` for `uint8`).
 - **Camera presets:** Save and switch named combinations of frame rate, exposure, and gain from the **CAMERAS** card (`presets.json`), automatically locked during tracking, calibration, and recording.
 
+![WormsPy 2.0 live view during synchronised tracking and recording](media/ui-live-view.png)
+
+https://github.com/user-attachments/assets/2a2af125-4a6e-4459-a1ae-98ec78127462
+
 ---
 
 ### 2. Closed-Loop Tracking, Gamepad Control & Hold Focus
@@ -116,6 +120,8 @@ Examples captured on the WormsPy hardware platform and analyzed with frame-synce
 | **B** | Toggle recording | Starts / stops a `rec-NNN` span inside the open session |
 | **Y** | Set focus | Stores the current Z plane |
 | **A** | Return to focus | Moves Z smoothly back to the stored focus plane |
+
+https://github.com/user-attachments/assets/1dbdd944-ed6c-4e1d-b3e4-eaca4551e860
 
 ---
 
@@ -150,6 +156,8 @@ uv run --no-sync wormspy-review path/to/WormsPy_data/2026-09-28_N2-3/rec-001
 - **World Trajectory & Event Markers:** Plots the animal's plate path in stage µm (upgrading automatically to reconstructed Tierpsy world coordinates once run), with clickable amber event markers.
 - **Calcium Summary & Time Trace:** Displays `median`, `p99.9`, `SNR`, `sat %`, and `z-moved %`, plus an **Over time** trace synced to the playback cursor.
 - **Built-in Pipeline Queue:** Check and configure **World trajectory / Tierpsy**, **RIA-Segmentation export**, or **Classical neuron segmentation** per recording and execute **Run this recording** or **Run all queued** in the background.
+
+![wormspy-review session browser, synced dual-channel playback, trajectory, and analysis pipelines](media/ui-review.png)
 
 ---
 
