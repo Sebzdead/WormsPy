@@ -217,30 +217,6 @@ def test_invalid_gamepad_index_overrides_are_rejected(tmp_path, text, message):
         load_config(_write(tmp_path, text))
 
 
-def test_overview_config_loads_and_validates(tmp_path):
-    from wormspy.config import OverviewConfig
-    assert load_config(EXAMPLE).overview == OverviewConfig()
-    cfg = load_config(_write(tmp_path, """
-[overview]
-serial = "23251773"
-fps = 2
-threshold = 35
-min_area_px = 80
-""")).overview
-    assert cfg.serial == "23251773" and cfg.fps == 2.0 and cfg.threshold == 35 and cfg.min_area_px == 80
-
-
-@pytest.mark.parametrize(("text", "message"), [
-    ("[overview]\nunknown = 1", "unknown key"),
-    ("[overview]\nfps = 0", "overview.fps"),
-    ("[overview]\nthreshold = 300", "overview.threshold"),
-    ("[cameras.clock]\nserial = '1'\n[overview]\nserial = '1'", "overview.serial"),
-])
-def test_invalid_overview_config_is_rejected(tmp_path, text, message):
-    with pytest.raises(ConfigError, match=message):
-        load_config(_write(tmp_path, text))
-
-
 def test_relative_config_path_produces_absolute_calibration_and_preset_paths(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "config").mkdir()
@@ -249,4 +225,3 @@ def test_relative_config_path_produces_absolute_calibration_and_preset_paths(tmp
     assert cfg.paths.calibration.is_absolute()
     assert cfg.paths.calibration == tmp_path / "config" / "calibration.json"
     assert cfg.paths.presets == tmp_path / "config" / "presets.json"
-    assert cfg.paths.overview_calibration == tmp_path / "config" / "overview_calibration.json"

@@ -425,4 +425,8 @@ class Executor:
         self._store.dispatch(E.AlarmCleared(kind="gamepad_error"))
 
     def _move_xy_to(self, effect: X.MoveXYTo) -> None:
-        self._move_xy_locked(effect.x_um, effect.y_um)
+        stage = self._rig.stage
+        tx, _ = clamp(effect.x_um, *stage.limits_um("x"))
+        ty, _ = clamp(effect.y_um, *stage.limits_um("y"))
+        stage.move_absolute_smooth_um("x", tx, 2000.0, 2000.0)
+        stage.move_absolute_smooth_um("y", ty, 2000.0, 2000.0)

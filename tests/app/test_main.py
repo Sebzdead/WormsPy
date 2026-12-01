@@ -32,16 +32,23 @@ def test_sim_mode_builds_a_working_app(qtbot, tmp_path):
     assert app.store.state.mode is Mode.IDLE
 
 
-def test_sim_mode_opens_global_view_window_and_shuts_down_cleanly(qtbot, tmp_path):
-    app = build(["--sim", "--config", str(_config(tmp_path)), "--sim-speed", "4"])
+def test_sim_mode_wires_stage_position_grid_without_overview_window(qtbot, tmp_path):
+    path = tmp_path / "rig.toml"
+    path.write_text(f"""
+[stage.safe_range_um]
+x = [1000, 41000]
+y = [2000, 32000]
+[paths]
+data_root = "{(tmp_path / "data").as_posix()}"
+""")
+    app = build(["--sim", "--config", str(path), "--sim-speed", "4"])
     qtbot.addWidget(app.window)
-    assert app.window.header.overview_button is not None
-    qtbot.mouseClick(app.window.header.overview_button, Qt.MouseButton.LeftButton)
-    assert app.overview_window is not None
-    assert app.overview_worker is not None and app.overview_worker.is_running
-    _wait(qtbot, lambda: app.overview_worker.latest() is not None)
+    assert not hasattr(app.window.header, "overview_button")
+    assert app.window.controls.stage_position.grid.limits_um == ((1000.0, 41000.0), (2000.0, 32000.0))
+    _wait(qtbot, lambda: app.executor.poller.latest() is not None)
+    app.window.tick()
+    assert app.window.controls.stage_position.grid.position_um is not None
     app.shutdown()
-    assert not app.overview_worker.is_running
 
 
 def test_the_simulator_menu_places_the_calibration_slide(qtbot, tmp_path):

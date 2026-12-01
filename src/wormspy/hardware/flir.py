@@ -228,14 +228,6 @@ class FlirCamera(Camera):
             node = self._cam.GetNodeMap().GetNode("TriggerSoftware")
             self._ps.CCommandPtr(node).Execute()
 
-    def configure_as_overview(self, fps: float) -> None:
-        """Free-run at `fps` with NewestOnly buffering for the global-view overview camera."""
-        self._set("TriggerMode", "Off")
-        self._set_frame_rate_enable(True, required=True)
-        self._set("AcquisitionFrameRate", float(fps))
-        self._set("TLStream.StreamBufferHandlingMode", "NewestOnly")
-        self._set("TLStream.StreamBufferCountManual", 4)
-
     def set_exposure(self, exposure_us: float, gain_db: float) -> None:
         """Exposure and gain for the next run (the camera must not be streaming)."""
         self._set("ExposureTime", float(exposure_us))

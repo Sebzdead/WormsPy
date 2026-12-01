@@ -196,3 +196,23 @@ def test_focus_calibration_and_gamepad_are_vertically_grouped(qtbot):
     assert panel.set_focus_button.y() < panel.focus_label.y()
     assert panel.focus_label.y() < panel.calibrate_button.y()
     assert panel.calibrate_button.y() < panel.reset_gamepad_button.y()
+
+
+def test_control_panel_cards_are_in_expected_order(qtbot):
+    panel, _, _ = _panel(qtbot)
+    panel.resize(1500, 220)
+    panel.show()
+    qtbot.waitExposed(panel)
+    layout = panel.layout()
+    titles = [layout.itemAt(i).widget().title() for i in range(layout.count())]
+    assert titles == [
+        "SESSION",
+        "STAGE POSITION",
+        "CAMERAS",
+        "TRACKING",
+        "RECORDING",
+        "FOCUS && CALIBRATION",
+    ]
+    xs = [layout.itemAt(i).widget().x() for i in range(layout.count())]
+    assert xs == sorted(xs)
+    assert panel.session_box.width() <= 285

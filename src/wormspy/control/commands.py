@@ -125,6 +125,6 @@ class ResetGamepad:
 
 @dataclass(frozen=True)
 class MoveStageXY:
-    """Slew XY stage to absolute plate coordinates (from global-view overview)."""
+    """Slew XY stage to absolute stage coordinates (from the stage position grid)."""
     x_um: float
     y_um: float

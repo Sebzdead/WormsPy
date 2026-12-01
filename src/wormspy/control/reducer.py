@@ -336,7 +336,7 @@ def _reset_gamepad(s: AppState, _: C.ResetGamepad) -> Transition:
 
 def _move_stage_xy(s: AppState, cmd: C.MoveStageXY) -> Transition:
     if s.mode is Mode.RECORDING:
-        return _reject(s, "Stop the recording before moving the stage from the global view.")
+        return _reject(s, "Stop the recording before moving the stage from the stage position grid.")
     if s.calibrating:
         return _reject(s, "Wait for the calibration to finish.")
     return _ok(replace(s, tracking=TrackingStatus.OFF),

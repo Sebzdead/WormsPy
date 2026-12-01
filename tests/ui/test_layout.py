@@ -99,5 +99,10 @@ def test_the_window_fits_a_laptop_screen(qtbot):
 
 def test_tracking_card_stays_compact_relative_to_session_card(qtbot):
     window, _ = _window(qtbot, width=1600, height=1000)
-    assert window.controls.tracking_box.width() <= 250
+    assert window.controls.tracking_box.width() <= 235
     assert window.controls.tracking_box.width() < window.controls.session_box.width()
+    assert window.controls.session_box.x() < window.controls.stage_position.x()
+    assert window.controls.stage_position.x() < window.controls.cameras.x()
+    assert window.controls.cameras.x() < window.controls.tracking_box.x()
+    assert window.controls.tracking_box.x() < window.controls.recording_box.x()
+    assert window.controls.recording_box.x() < window.controls.stage_box.x()

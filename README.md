@@ -20,7 +20,7 @@
 
 **WormsPy** controls an open-source, dual-camera tracking epifluorescence microscope built to record neural calcium activity and naturalistic behaviour simultaneously in freely moving animals. Because both cameras share a single optical light path via a dual-band dichroic, every raw 16-bit fluorescence frame and lossless brightfield frame are paired 1:1 with the motorised stage coordinates, enabling exact offline reconstruction of world-coordinate trajectories, head posture, and cellular activity.
 
-Originally published in [*Nature Communications* (2026)](https://www.nature.com/articles/s41467-026-72709-w) for *C. elegans* sensory and interneuron imaging, **WormsPy 2.0** is a ground-up single-process desktop rewrite featuring hardware-triggered acquisition, automated stage calibration, closed-loop velocity-servo tracking, an optional whole-plate **WormTraffic** overview window, and an integrated **`wormspy-review`** playback and analysis pipeline launcher.
+Originally published in [*Nature Communications* (2026)](https://www.nature.com/articles/s41467-026-72709-w) for *C. elegans* sensory and interneuron imaging, **WormsPy 2.0** is a ground-up single-process desktop rewrite featuring hardware-triggered acquisition, automated stage calibration, closed-loop velocity-servo tracking, an interactive **Stage Position** XY grid, and an integrated **`wormspy-review`** playback and analysis pipeline launcher.
 
 ---
 
@@ -28,7 +28,7 @@ Originally published in [*Nature Communications* (2026)](https://www.nature.com/
 
 ```mermaid
 flowchart LR
-    A["1. Calibrate<br/>(6-move phase corr +<br/>dual-cam registration)"] --> B["2. Locate<br/>(WormTraffic global view<br/>&amp; dual-stick gamepad)"]
+    A["1. Calibrate<br/>(6-move phase corr +<br/>dual-cam registration)"] --> B["2. Locate<br/>(Stage Position XY grid<br/>&amp; dual-stick gamepad)"]
     B --> C["3. Track &amp; Record<br/>(1:1 synced BigTIFF +<br/>FFV1 + frames.csv)"]
     C --> D["4. Review<br/>(wormspy-review synced<br/>playback &amp; calcium stats)"]
     D --> E["5. Analyze<br/>(wormspy.reader / Tierpsy /<br/>RIA-Segmentation)"]
@@ -38,7 +38,7 @@ flowchart LR
 
 ## Try WormsPy 2.0 in 30 Seconds (No Hardware Needed)
 
-WormsPy 2.0 ships with a full closed-loop **simulated rig** (`--sim`): synthetic brightfield + GCaMP cameras, a virtual Zaber stage, a simulated multi-worm **WormTraffic** overview plate, and an on-screen calibration bead slide so you can explore the entire workflow on Windows, macOS, or Linux:
+WormsPy 2.0 ships with a full closed-loop **simulated rig** (`--sim`): synthetic brightfield + GCaMP cameras, a virtual Zaber stage, and an on-screen calibration bead slide so you can explore the entire workflow on Windows, macOS, or Linux:
 
 - **Windows (no Python required):** download and unzip `WormsPy-2.0.0-win64.zip` from [GitHub Releases](../../releases), double-click `wormspy.exe`, and click **Launch in Simulator (--sim)** (or double-click `wormspy-review.exe` to browse recordings).
 - **From source (`uv`):**
@@ -139,19 +139,12 @@ Results are written atomically to `config/calibration.json` and snapshotted into
 
 ---
 
-### 4. Global Plate View (WormTraffic)
+### 4. Interactive Stage Position Grid
 
-Configure an optional third FLIR overview camera under `[overview]` in `config/rig.toml` (or launch `--sim`) to open the **Global view (WormTraffic)** window from the header:
+The **STAGE POSITION** card sits beside **SESSION** and shows the configured XY stage travel range with dashed quadrant target lines:
 
-- **Live multi-worm tracking:** Background subtraction + Hungarian assignment tracks every worm across the whole agar plate in real time.
-- **High-magnification FOV overlay:** Displays the objective's current field-of-view rectangle directly on the plate map.
-- **Click-to-jump navigation:** Click any tracked worm (or plate coordinate) to slew the Zaber XY stage straight to that animal.
-- **Interactive 4-point calibration & legacy import:** Map overview pixels to Zaber XY µm with a 4-point wizard or import an existing `camera_stage_calibration.yaml`.
-
-> **Media slot — WormTraffic Global View (`media/ui-global-view.png`):** Drop in `media/ui-global-view.png` below, then uncomment.
-<!--
-![WormTraffic global plate overview window with live tracks and FOV box](media/ui-global-view.png)
--->
+- **1 Hz motor readout:** A red dot shows the stage's current XY position within its safe range.
+- **Click-to-move navigation:** Click anywhere on the grid to slew the Zaber XY stage smoothly to that coordinate.
 
 ---
 
@@ -215,7 +208,6 @@ For full schema details and offline CLI tools (`wormspy.analysis.trajectory`, `w
 |---|---|---|
 | **Cameras (×2)** | Teledyne FLIR Blackfly S (`BFS-U3-*`) or Gen1 Blackfly (`BFLY-U3-*`) | Dual-camera optical split (`gcamp` clock + `brightfield` follower); GPIO 1:1 trigger or software trigger |
 | **Motorised Stages** | Zaber ASCII XY (`2× TSB60E` or `X-NA08A50-S`) + Z (`VSR20A` / `X-MCC1`) | Connected over USB-serial; firmware safe limits enforced at startup |
-| **Overview Camera *(optional)*** | Third Teledyne FLIR camera | Enables whole-plate **WormTraffic** tracking & click-to-jump navigation |
 | **Controller** | Dual-stick USB/Bluetooth gamepad (`pygame`) | Verified with Google Stadia Controller; axes/buttons configurable in `rig.toml` |
 | **Mechanics** | Custom 3D-printed [`Tracking Scope Clamp.stl`](Tracking%20Scope%20Clamp.stl) + cage optics | Full parts list & optical alignment in the *Nature Communications* build guide |
 
@@ -291,7 +283,7 @@ See the **[User Guide](docs/user-guide.md)** for full step-by-step operation and
 | **Camera Sync** | Independent acquisition loops | 1:1 hardware GPIO trigger (`hardware`) or frame-locked software trigger (`software`) with per-frame drop & skew accounting |
 | **Calibration** | Hand-measured FOV constants | Automated 6-move anti-backlash phase-correlation + cross-camera registration (`calibration.json`) |
 | **Tracking** | Relative stage steps | Absolute world-position velocity servo with feed-forward, Otsu silhouette / marker estimators, and instant joystick override |
-| **Plate Overview** | Separate prototype script | Integrated **WormTraffic** Global View window with FOV overlay & click-to-jump stage control |
+| **Plate Navigation** | Separate prototype script | Integrated **STAGE POSITION** XY motor grid with 1 Hz readout & click-to-move |
 | **Post-Acquisition** | External scripts | Built-in `wormspy-review` player, `wormspy.reader` library, and queued Tierpsy / RIA / neuron pipelines |
 | **Development & Testing** | Hardware required | Full closed-loop simulated rig (`--sim`) + automated unit/UI test suite |
 

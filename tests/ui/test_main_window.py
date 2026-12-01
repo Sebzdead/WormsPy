@@ -149,3 +149,30 @@ def test_alarms_dock_on_right_side_without_resizing_feeds_and_check_off_individu
     assert window.alarm_bar.isHidden()
     assert window.left_view.canvas.geometry() == before_left
     assert window.right_view.canvas.geometry() == before_right
+
+
+def test_stage_position_grid_updates_at_one_hz(qtbot):
+    store, hub, sources = StateStore(AppState()), FrameHub(), Sources()
+    clock_t = [100.0]
+    window = MainWindow(
+        StateBridge(store), hub, left=("bf", "Brightfield"),
+        right=("gcamp", "Fluorescence"), status=lambda: sources.status,
+        overlay=lambda: sources.overlay, stage_position_hz=1.0, clock=lambda: clock_t[0],
+    )
+    qtbot.addWidget(window)
+
+    sources.status = StatusInfo(xyz_um=(10_000.0, 20_000.0, 5000.0), disk_free_bytes=812e9)
+    window.tick()
+    assert window.controls.stage_position.grid.position_um == (10_000.0, 20_000.0)
+
+    # Under 1 second later: header updates, grid red dot stays throttled
+    clock_t[0] = 100.4
+    sources.status = StatusInfo(xyz_um=(15_000.0, 25_000.0, 5000.0), disk_free_bytes=812e9)
+    window.tick()
+    assert "15000" in window.xyz_label.text()
+    assert window.controls.stage_position.grid.position_um == (10_000.0, 20_000.0)
+
+    # At >= 1 second later: grid red dot updates
+    clock_t[0] = 101.0
+    window.tick()
+    assert window.controls.stage_position.grid.position_um == (15_000.0, 25_000.0)

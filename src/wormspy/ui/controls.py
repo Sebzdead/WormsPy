@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -28,6 +29,7 @@ from wormspy.control import commands as C
 from wormspy.ui import theme
 from wormspy.ui.bridge import StateBridge
 from wormspy.ui.camera_card import CameraCard
+from wormspy.ui.stage_position import StagePositionCard
 
 ESTIMATORS = (
     ("dark_object", "Brightfield silhouette", "behaviour",
@@ -59,9 +61,13 @@ def format_duration(seconds: float) -> str:
 
 
 class ControlPanel(QWidget):
-    def __init__(self, bridge: StateBridge,
-                 camera_labels: tuple[str, str] = ("Clock cam", "Follower"),
-                 channel_sources: tuple[tuple[str, str, str], ...] | None = None) -> None:
+    def __init__(
+        self,
+        bridge: StateBridge,
+        camera_labels: tuple[str, str] = ("Clock cam", "Follower"),
+        channel_sources: tuple[tuple[str, str, str], ...] | None = None,
+        stage_xy_limits_um: tuple[tuple[float, float], tuple[float, float]] | None = None,
+    ) -> None:
         super().__init__()
         self._bridge = bridge
         self._state = bridge.state
@@ -69,26 +75,29 @@ class ControlPanel(QWidget):
         self._elapsed_s: float | None = None
         layout = QHBoxLayout(self)          # one row of cards below the feeds
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
-        # session (and the live switch: nothing happens before the camera runs)
+        # 1. session (and the live switch: nothing happens before the camera runs)
         session = QGroupBox("SESSION")
         self.session_box = session
+        session.setMaximumWidth(285)
         grid = QGridLayout(session)
         self._session_grid = grid
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(6)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setHorizontalSpacing(5)
+        grid.setVerticalSpacing(5)
         self.live_button = QPushButton("Start live")
         self.live_button.setProperty("role", "primary")
         self.live_button.clicked.connect(self._toggle_live)
         self.condition, self.animal_id, self.operator = QLineEdit(), QLineEdit(), QLineEdit()
         self.animal_id.setPlaceholderText("e.g. N2 #3")
         self.notes = QPlainTextEdit()
-        self.notes.setFixedHeight(30)
+        self.notes.setFixedHeight(28)
         self.notes.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.notes.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for field in (self.condition, self.animal_id, self.operator, self.notes):
-            field.setMinimumWidth(48)
+            field.setMinimumWidth(38)
+            field.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.new_session_button = QPushButton("New session")
         self.new_session_button.clicked.connect(self._new_session)
         self.session_label = QLabel()
@@ -110,53 +119,23 @@ class ControlPanel(QWidget):
         QWidget.setTabOrder(self.animal_id, self.operator)
         QWidget.setTabOrder(self.operator, self.notes)
         QWidget.setTabOrder(self.notes, self.new_session_button)
-        layout.addWidget(session, 3)
+        layout.addWidget(session, 2)
 
-        # recording
-        recording = QGroupBox("RECORDING")
-        rec_layout = QVBoxLayout(recording)
-        rec_layout.setSpacing(6)
-        self.record_button = QPushButton()
-        self.record_button.clicked.connect(lambda: bridge.dispatch(C.ToggleRecording()))
-        self.duration_spin = QSpinBox()
-        self.duration_spin.setRange(0, 86400)
-        self.duration_spin.setSingleStep(10)
-        self.duration_spin.setSpecialValueText("∞")
-        self.duration_spin.setSuffix(" s")
-        self.duration_spin.setKeyboardTracking(False)
-        self.duration_spin.setMinimumWidth(68)
-        self.duration_spin.setToolTip("Auto-stop after N seconds (0 = manual stop)")
-        self.duration_spin.valueChanged.connect(self._duration_changed)
-        rec_top = QHBoxLayout()
-        rec_top.setSpacing(6)
-        rec_top.addWidget(self.record_button, 1)
-        rec_top.addWidget(self._muted("Limit"))
-        rec_top.addWidget(self.duration_spin)
-        self.recording_label = QLabel()
-        self.recording_label.setObjectName("muted")
-        self.recording_label.setFont(theme.mono_font())
-        self.event_label = QLineEdit()
-        self.event_label.setPlaceholderText("event label")
-        self.event_label.setMinimumWidth(64)
-        self.mark_button = QPushButton("Mark event")
-        self.mark_button.clicked.connect(
-            lambda: bridge.dispatch(C.MarkEvent(label=self.event_label.text() or "marker")))
-        marker_row = QHBoxLayout()
-        marker_row.setSpacing(8)
-        marker_row.addWidget(self.event_label, 1)
-        marker_row.addWidget(self.mark_button)
-        rec_layout.addLayout(rec_top)
-        rec_layout.addWidget(self.recording_label)
-        rec_layout.addLayout(marker_row)
-        rec_layout.addStretch(1)
-        layout.addWidget(recording, 2)
+        # 2. stage position grid
+        self.stage_position = StagePositionCard(bridge, xy_limits_um=stage_xy_limits_um)
+        layout.addWidget(self.stage_position, 0)
 
-        # tracking
+        # 3. cameras
+        self.cameras = CameraCard(bridge, camera_labels)
+        layout.addWidget(self.cameras, 3)
+
+        # 4. tracking
         tracking = QGroupBox("TRACKING")
         self.tracking_box = tracking
-        tracking.setMaximumWidth(250)
+        tracking.setMaximumWidth(235)
         trk = QFormLayout(tracking)
-        trk.setHorizontalSpacing(8)
+        trk.setContentsMargins(2, 2, 2, 2)
+        trk.setHorizontalSpacing(6)
         trk.setVerticalSpacing(6)
         trk.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.estimator_box = QComboBox()
@@ -186,13 +165,52 @@ class ControlPanel(QWidget):
         trk.addRow(self._muted("Status"), self.tracking_label)
         layout.addWidget(tracking, 2)
 
-        self.cameras = CameraCard(bridge, camera_labels)
-        layout.addWidget(self.cameras, 3)
+        # 5. recording
+        recording = QGroupBox("RECORDING")
+        self.recording_box = recording
+        rec_layout = QVBoxLayout(recording)
+        rec_layout.setContentsMargins(2, 2, 2, 2)
+        rec_layout.setSpacing(6)
+        self.record_button = QPushButton()
+        self.record_button.clicked.connect(lambda: bridge.dispatch(C.ToggleRecording()))
+        self.duration_spin = QSpinBox()
+        self.duration_spin.setRange(0, 86400)
+        self.duration_spin.setSingleStep(10)
+        self.duration_spin.setSpecialValueText("∞")
+        self.duration_spin.setSuffix(" s")
+        self.duration_spin.setKeyboardTracking(False)
+        self.duration_spin.setMinimumWidth(60)
+        self.duration_spin.setToolTip("Auto-stop after N seconds (0 = manual stop)")
+        self.duration_spin.valueChanged.connect(self._duration_changed)
+        rec_top = QHBoxLayout()
+        rec_top.setSpacing(6)
+        rec_top.addWidget(self.record_button, 1)
+        rec_top.addWidget(self._muted("Limit"))
+        rec_top.addWidget(self.duration_spin)
+        self.recording_label = QLabel()
+        self.recording_label.setObjectName("muted")
+        self.recording_label.setFont(theme.mono_font())
+        self.event_label = QLineEdit()
+        self.event_label.setPlaceholderText("event label")
+        self.event_label.setMinimumWidth(52)
+        self.mark_button = QPushButton("Mark event")
+        self.mark_button.clicked.connect(
+            lambda: bridge.dispatch(C.MarkEvent(label=self.event_label.text() or "marker")))
+        marker_row = QHBoxLayout()
+        marker_row.setSpacing(6)
+        marker_row.addWidget(self.event_label, 1)
+        marker_row.addWidget(self.mark_button)
+        rec_layout.addLayout(rec_top)
+        rec_layout.addWidget(self.recording_label)
+        rec_layout.addLayout(marker_row)
+        rec_layout.addStretch(1)
+        layout.addWidget(recording, 2)
 
-        # focus and calibration: visually separated Focus, Calibration, and Gamepad sections
+        # 6. focus and calibration: visually separated Focus, Calibration, and Gamepad sections
         stage = QGroupBox("FOCUS && CALIBRATION")
         self.stage_box = stage
         stg = QVBoxLayout(stage)
+        stg.setContentsMargins(2, 2, 2, 2)
         stg.setSpacing(6)
         focus_row = QHBoxLayout()
         focus_row.setSpacing(6)
@@ -209,7 +227,7 @@ class ControlPanel(QWidget):
         stg.addWidget(self._divider())
 
         calibration_row = QHBoxLayout()
-        calibration_row.setSpacing(8)
+        calibration_row.setSpacing(6)
         self.calibrate_button = QPushButton("Calibrate stage")
         self.calibrate_button.setToolTip("Needs a bead or grid slide in focus under the objective")
         self.calibrate_button.clicked.connect(lambda: bridge.dispatch(C.Calibrate()))
@@ -289,6 +307,9 @@ class ControlPanel(QWidget):
         if self._state.mode is Mode.RECORDING:
             self._update_recording_label()
 
+    def set_stage_position(self, x_um: float, y_um: float) -> None:
+        self.stage_position.set_position(x_um, y_um)
+
     def _update_recording_label(self) -> None:
         s = self._state
         if s.mode is not Mode.RECORDING:
@@ -306,6 +327,7 @@ class ControlPanel(QWidget):
 
     def render(self, s: AppState) -> None:
         self._state = s
+        self.stage_position.render(s)
         self.cameras.render(s)
         live, recording = s.mode is not Mode.IDLE, s.mode is Mode.RECORDING
         busy = s.calibrating

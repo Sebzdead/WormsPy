@@ -5,6 +5,7 @@ A QTimer calls `tick()` about 25 times a second. It pulls the newest frames from
 the tracker's latest estimate (overlay) and status readouts. Acquisition never waits for the UI.
 """
 
+import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -186,8 +187,7 @@ class Readouts(QFrame):
 class Header(QWidget):
     """The WormsPy wordmark, mode chips and live readouts, in one slim bar."""
 
-    def __init__(self, bridge: StateBridge,
-                 on_open_overview: Callable[[], None] | None = None) -> None:
+    def __init__(self, bridge: StateBridge) -> None:
         super().__init__()
         self._state = bridge.state
         self._elapsed_s: float | None = None
@@ -199,11 +199,6 @@ class Header(QWidget):
         self.mode_chip, self.rec_chip, self.tracking_chip = (QLabel() for _ in range(3))
         for chip in (self.mode_chip, self.rec_chip, self.tracking_chip):
             chip.setObjectName("chip")
-        self.overview_button: QPushButton | None = None
-        if on_open_overview is not None:
-            self.overview_button = QPushButton("Global view")
-            self.overview_button.setToolTip("Open the WormTraffic global-view plate tracker")
-            self.overview_button.clicked.connect(on_open_overview)
         self.readouts = Readouts()
         self.xyz_label, self.fps_label, self.disk_label = self.readouts.values
         row = QHBoxLayout(self)
@@ -215,8 +210,6 @@ class Header(QWidget):
         row.addWidget(self.mode_chip)
         row.addWidget(self.rec_chip)
         row.addWidget(self.tracking_chip)
-        if self.overview_button is not None:
-            row.addWidget(self.overview_button)
         row.addStretch(1)
         row.addWidget(self.readouts)
         bridge.state_changed.connect(self.render)
@@ -271,12 +264,17 @@ class MainWindow(QMainWindow):
                  refresh_hz: float = 25.0,
                  camera_labels: tuple[str, str] = ("Clock cam", "Follower"),
                  channel_sources: tuple[tuple[str, str, str], ...] | None = None,
-                 on_open_overview: Callable[[], None] | None = None) -> None:
+                 stage_xy_limits_um: tuple[tuple[float, float], tuple[float, float]] | None = None,
+                 stage_position_hz: float = 1.0,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__()
         self.setWindowTitle("WormsPy")
         self._bridge = bridge
         self._status = status
         self._overlay = overlay
+        self._clock = clock
+        self._stage_grid_interval_s = 1.0 / max(stage_position_hz, 1e-6)
+        self._last_stage_grid_update: float | None = None
         self.left_view = LiveView(hub, channel=left[0], title=left[1])
         self.right_view = LiveView(hub, channel=right[0], title=right[1])
         self._views = (self.left_view, self.right_view)
@@ -286,11 +284,14 @@ class MainWindow(QMainWindow):
                 lambda x, y, channel=view.channel:
                 bridge.dispatch(C.CentreOn(channel=channel, x_px=x, y_px=y)))
 
-        self.header = Header(bridge, on_open_overview=on_open_overview)
+        self.header = Header(bridge)
         self.xyz_label = self.header.xyz_label
         self.fps_label = self.header.fps_label
         self.disk_label = self.header.disk_label
-        self.controls = ControlPanel(bridge, camera_labels, channel_sources=channel_sources)
+        self.controls = ControlPanel(
+            bridge, camera_labels, channel_sources=channel_sources,
+            stage_xy_limits_um=stage_xy_limits_um,
+        )
 
         feeds = QHBoxLayout()
         feeds.setSpacing(FEED_GAP)
@@ -391,6 +392,11 @@ class MainWindow(QMainWindow):
         if info.xyz_um is not None:
             x, y, z = info.xyz_um
             self.xyz_label.setText(f"X {x:.1f}  Y {y:.1f}  Z {z:.1f}")
+            now = self._clock()
+            if (self._last_stage_grid_update is None
+                    or now - self._last_stage_grid_update >= self._stage_grid_interval_s):
+                self._last_stage_grid_update = now
+                self.controls.set_stage_position(x, y)
         if info.disk_free_bytes is not None:
             self.disk_label.setText(f"{info.disk_free_bytes / 1e9:.0f} GB free")
         rates = []

@@ -34,7 +34,7 @@ def _spin(lo: float, hi: float, step: float, decimals: int, suffix: str) -> QDou
     box.setDecimals(decimals)
     box.setSuffix(suffix)
     box.setKeyboardTracking(False)
-    box.setMinimumWidth(92)     # the hint is sized for the range's widest value: too wide
+    box.setMinimumWidth(80)     # the hint is sized for the range's widest value: too wide
     return box
 
 
@@ -69,7 +69,8 @@ class CameraCard(QGroupBox):
         self.apply_button.clicked.connect(self.apply)
 
         grid = QGridLayout(self)
-        grid.setHorizontalSpacing(8)
+        grid.setContentsMargins(2, 2, 2, 2)
+        grid.setHorizontalSpacing(6)
         grid.setVerticalSpacing(6)
         presets = QHBoxLayout()
         presets.setSpacing(8)

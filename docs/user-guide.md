@@ -85,10 +85,7 @@ to learn the controls.
 
 If a camera is missing, WormsPy stops with a message naming the serial number it expected and
 the ones it found. If the stage is missing, WormsPy still starts, so you can image, but a red
-alarm says so. The joystick, tracking and calibration need the stage. If an optional
-`[overview]` camera serial is configured, a **Global view** button appears in the header to
-open the WormTraffic plate-overview window (in `--sim`, a synthetic multi-worm plate is
-simulated automatically).
+alarm says so. The joystick, tracking and calibration need the stage.
 
 ---
 
@@ -100,19 +97,21 @@ simulated automatically).
 │ │        live feed             │ │        live feed             │ │ (when     │ │
 │ └──────────────────────────────┘ └──────────────────────────────┘ │  active)  │ │
 │  histogram + LUT                  histogram + LUT                 └───────────┘ │
-│ [SESSION] [RECORDING] [TRACKING] [CAMERAS] [FOCUS & CALIBRATION]                │
+│ [SESSION] [STAGE POSITION] [CAMERAS] [TRACKING] [RECORDING] [FOCUS & CALIBRATION]│
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Header
 - **Mode chips.** `IDLE` or `LIVE`; `● REC rec-NNN` while recording, with elapsed time and a
   drop count if any frames were lost; and the tracking status.
-- **Global view.** Opens the WormTraffic third window when an overview camera is configured
-  (or in `--sim`): displays real-time whole-plate worm tracks and the current high-mag FOV box,
-  and lets you click any track to move the stage directly to that worm. Use **Calibrate (4
-  pts)** or **Import YAML…** to map overview pixels to Zaber XY coordinates.
 - **Readouts.** The stage position (µm), each camera's measured frame rate, and the free disk
   space in the data folder.
+
+### Stage Position grid
+- **Motor range map.** Shows the configured `[stage.safe_range_um]` XY travel range with dashed
+  quadrant target lines and a red dot updated at 1 Hz showing the current motor position.
+- **Click to move.** Click anywhere inside the grid to move the XY stage smoothly to that
+  position (disabled while recording or calibrating).
 
 ### Live feeds
 Each feed shows its camera's whole sensor at the camera's aspect ratio; feeds do not pan or
