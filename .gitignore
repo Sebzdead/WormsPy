@@ -18,3 +18,7 @@ config/presets.json
 # Packaging (PyInstaller)
 build/
 dist/
+
+# Large local demo clips (hosted via GitHub user-attachments in README)
+media/live-tracking-recording.mp4
+media/tracking-override-centre.mp4
