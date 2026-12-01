@@ -12,6 +12,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from wormspy.app.executor import Executor
+from wormspy.app.runtime import (
+    app_icon_path,
+    app_root,
+    default_config_path,
+    should_show_gui_errors,
+)
 from wormspy.config import RigConfig, load_config
 from wormspy.control import AppState, StateStore
 from wormspy.control import commands as C
@@ -68,15 +74,19 @@ class App:
             close()                # cameras, Spinnaker system, stage connections
 
 
-def _parse(argv: list[str]) -> argparse.Namespace:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="wormspy", description=__doc__.splitlines()[0])
     parser.add_argument("--sim", action="store_true",
                         help="run against the simulated rig instead of the hardware")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG,
+    parser.add_argument("--config", type=Path, default=default_config_path(),
                         help="rig.toml (default: config/rig.toml; defaults if absent)")
     parser.add_argument("--sim-speed", type=float, default=1.0,
                         help="simulated time per real second (sim only)")
-    return parser.parse_args(argv)
+    return parser
+
+
+def _parse(argv: list[str]) -> argparse.Namespace:
+    return _build_parser().parse_args(argv)
 
 
 def _sim_rig(config: RigConfig, speed: float) -> SimRigHandle:
@@ -255,10 +265,74 @@ def build(argv: list[str]) -> App:
     return app
 
 
+def _apply_app_icon(qt) -> None:
+    from PySide6.QtGui import QIcon
+
+    icon = app_icon_path()
+    if icon is not None:
+        qt.setWindowIcon(QIcon(str(icon)))
+
+
+def _handle_startup_error(message: str, argv: list[str], config_path: Path) -> list[str] | None:
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QMessageBox
+
+    box = QMessageBox()
+    box.setIcon(QMessageBox.Icon.Critical)
+    box.setWindowTitle("WormsPy — Could not start")
+    box.setText(message)
+    if config_path.exists():
+        hint = f"Configuration file: {config_path}"
+    else:
+        hint = (
+            f"No rig configuration found at {config_path}.\n"
+            f"Copy {config_path.parent / 'rig.example.toml'} to {config_path} "
+            "and set your camera serials and Zaber COM ports."
+        )
+    box.setInformativeText(hint)
+
+    sim_btn = None
+    if "--sim" not in argv:
+        sim_btn = box.addButton("Launch in Simulator (--sim)", QMessageBox.ButtonRole.AcceptRole)
+    open_btn = box.addButton("Open config folder", QMessageBox.ButtonRole.ActionRole)
+    box.addButton("Close", QMessageBox.ButtonRole.RejectRole)
+    box.exec()
+
+    clicked = box.clickedButton()
+    if sim_btn is not None and clicked is sim_btn:
+        return [*argv, "--sim"]
+    if clicked is open_btn:
+        target = config_path.parent if config_path.parent.exists() else app_root()
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target.resolve())))
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from wormspy.ui import theme
+
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
     qt = QApplication.instance() or QApplication(sys.argv[:1])
-    app = build(sys.argv[1:] if argv is None else argv)
+    theme.apply(qt)
+    _apply_app_icon(qt)
+    try:
+        app = build(raw_argv)
+    except SystemExit as exc:
+        if not (should_show_gui_errors() and isinstance(exc.code, str) and exc.code):
+            raise
+        parsed, _ = _build_parser().parse_known_args(raw_argv)
+        retry_argv = _handle_startup_error(exc.code, raw_argv, parsed.config)
+        if retry_argv is None:
+            return 1
+        try:
+            app = build(retry_argv)
+        except SystemExit as retry_exc:
+            if isinstance(retry_exc.code, str) and retry_exc.code:
+                QMessageBox.critical(None, "WormsPy — Could not start", retry_exc.code)
+                return 1
+            raise
     app.window.resize(1600, 900)
     app.window.show()
     return qt.exec()

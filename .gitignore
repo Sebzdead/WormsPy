@@ -14,3 +14,7 @@ __pycache__/
 config/rig.toml
 config/calibration.json
 config/presets.json
+
+# Packaging (PyInstaller)
+build/
+dist/

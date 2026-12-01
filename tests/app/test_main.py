@@ -5,7 +5,7 @@ import time
 import pytest
 from PySide6.QtCore import Qt
 
-from wormspy.app.main import build
+from wormspy.app.main import build, main
 from wormspy.control import Mode
 from wormspy.control import commands as C
 
@@ -126,3 +126,41 @@ def test_hardware_mode_streams_both_cameras_and_warns_about_a_missing_stage(
     assert app.window.right_view.image.dtype.name == "uint16"
     app.shutdown()
     assert not clock.initialised and not follower.initialised and pyspin.system.released
+
+
+def test_main_shows_gui_startup_error_and_can_retry_in_sim(monkeypatch, qtbot, qapp, tmp_path):
+    import sys
+
+    from wormspy.app import main as app_main
+
+    monkeypatch.setitem(sys.modules, "PySpin", None)
+    monkeypatch.setattr(app_main, "should_show_gui_errors", lambda: True)
+
+    seen = []
+
+    def fake_dialog(message, argv, config_path):
+        seen.append((message, list(argv), config_path))
+        return [*argv, "--sim"]
+
+    monkeypatch.setattr(app_main, "_handle_startup_error", fake_dialog)
+    cfg = _hardware_config(tmp_path)
+    launched = []
+
+    real_build = app_main.build
+
+    def tracking_build(argv):
+        app = real_build(argv)
+        launched.append(app)
+        qtbot.addWidget(app.window)
+        return app
+
+    monkeypatch.setattr(app_main, "build", tracking_build)
+    monkeypatch.setattr(qapp, "exec", lambda: 0)
+
+    rc = main(["--config", str(cfg)])
+    assert rc == 0
+    assert len(seen) == 1
+    assert "Spinnaker" in seen[0][0]
+    assert seen[0][2] == cfg
+    assert len(launched) == 1
+    launched[0].shutdown()

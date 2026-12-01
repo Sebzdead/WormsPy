@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --extra zaber --extra gamepad --extra analysis --group packaging
+      - name: Build Windows bundle
+        shell: pwsh
+        run: ./packaging/build_windows.ps1
+      - name: Verify bundle contents
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist/WormsPy/wormspy.exe")) { throw "Missing wormspy.exe" }
+          if (-not (Test-Path "dist/WormsPy/wormspy-review.exe")) { throw "Missing wormspy-review.exe" }
+          if (Test-Path "dist/WormsPy/_internal/PySpin") { throw "PySpin leaked into public bundle" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WormsPy-win64
+          path: dist/WormsPy-*-win64.zip
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/WormsPy-*-win64.zip
+          generate_release_notes: true

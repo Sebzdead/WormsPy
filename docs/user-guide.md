@@ -28,7 +28,20 @@ is in [recording-format.md](recording-format.md), and the one-off hardware check
 - A **calibration slide** that both cameras can see. Fluorescent beads work best: under
   transmitted light they show dark in brightfield and bright in fluorescence.
 
-### Installing (once per PC)
+### Windows standalone release (`.exe`, no Python required)
+1. Unzip `WormsPy-2.0.0-win64.zip`. The folder contains `wormspy.exe`, `wormspy-review.exe`,
+   `install-pyspin.bat`, `README-RELEASE.txt`, and `config/rig.example.toml`.
+2. Double-click `wormspy-review.exe` to browse and review recordings, or double-click
+   `wormspy.exe` to launch acquisition. When no `config/rig.toml` or hardware is configured yet,
+   the startup dialog offers **Launch in Simulator (--sim)** and **Open config folder**.
+3. To run on a microscope rig:
+   - Install Teledyne FLIR Spinnaker SDK **4.x**, then drag its Python 3.12 wheel
+     (`spinnaker_python-*-cp312-*-win_amd64.whl`) onto `install-pyspin.bat` (or double-click
+     `install-pyspin.bat` to locate it). This extracts `PySpin` into `pyspin\PySpin\` next to
+     `wormspy.exe`.
+   - Copy `config/rig.example.toml` to `config/rig.toml` and edit it (next section).
+
+### Installing from source (once per PC)
 1. Install the Spinnaker SDK (4.x for Python 3.12) from Teledyne FLIR, and [uv](https://docs.astral.sh/uv/).
 2. In the WormsPy folder, run:
    ```

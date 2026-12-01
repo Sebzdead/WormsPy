@@ -21,10 +21,12 @@ timestamp, via a timestamp latch re-taken every few seconds to follow clock drif
 Verified manually on the rig, not in CI (docs/rework/rig-bringup.md).
 """
 
+import sys
 import threading
 import time
 from collections.abc import Callable
 
+from wormspy.app.runtime import configure_pyspin_search_path, is_frozen
 from wormspy.config import CameraConfig
 from wormspy.core.cameras import Camera
 from wormspy.core.frames import Frame
@@ -34,6 +36,15 @@ STREAM_BUFFERS = 32
 RELATCH_S = 10.0
 INSTALL_HINT = ("PySpin is not installed. Install the Spinnaker SDK and its Python wheel "
                 "(`uv pip install spinnaker_python-*.whl`), or run with --sim.")
+FROZEN_INSTALL_HINT = (
+    "PySpin is not installed. Install Teledyne FLIR Spinnaker SDK 4.x (Python 3.12 wheel) "
+    "and run install-pyspin.bat (or place the PySpin folder in pyspin/ next to wormspy.exe), "
+    "or launch in simulator mode (--sim)."
+)
+
+
+def _install_hint() -> str:
+    return FROZEN_INSTALL_HINT if is_frozen() else INSTALL_HINT
 
 
 class HardwareError(RuntimeError):
@@ -351,10 +362,12 @@ class FlirSystem:
 
     def __init__(self, pyspin=None) -> None:
         if pyspin is None:
+            if "PySpin" not in sys.modules:
+                configure_pyspin_search_path()
             try:
                 import PySpin as pyspin
             except ImportError as exc:
-                raise HardwareError(INSTALL_HINT) from exc
+                raise HardwareError(_install_hint()) from exc
         self._ps = pyspin
         self._system = pyspin.System.GetInstance()
         self._list = self._system.GetCameras()

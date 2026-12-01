@@ -40,6 +40,9 @@ flowchart LR
 
 WormsPy 2.0 ships with a full closed-loop **simulated rig** (`--sim`): synthetic brightfield + GCaMP cameras, a virtual Zaber stage, a simulated multi-worm **WormTraffic** overview plate, and an on-screen calibration bead slide so you can explore the entire workflow on Windows, macOS, or Linux:
 
+- **Windows (no Python required):** download and unzip `WormsPy-2.0.0-win64.zip` from [GitHub Releases](../../releases), double-click `wormspy.exe`, and click **Launch in Simulator (--sim)** (or double-click `wormspy-review.exe` to browse recordings).
+- **From source (`uv`):**
+
 ```bash
 git clone https://github.com/Sebzdead/WormsPy.git
 cd WormsPy
@@ -240,7 +243,17 @@ If you use WormsPy or any derivative in your research, please cite:
 
 ---
 
-## Quick Start (Microscope Rig PC)
+## Quick Start (Windows Standalone Release & Microscope Rig PC)
+
+### Option A: Windows Standalone Release (No Python Required)
+
+1. Download and unzip `WormsPy-2.0.0-win64.zip` from [GitHub Releases](../../releases).
+2. Double-click **`wormspy-review.exe`** to browse and review recordings, or double-click **`wormspy.exe`** to launch acquisition (without hardware/config yet, click **Launch in Simulator (--sim)** in the startup dialog).
+3. For microscope rig use:
+   - Install the [Spinnaker SDK](https://www.teledynevisionsolutions.com/products/spinnaker-sdk/) (4.x for Python 3.12) from Teledyne FLIR, then drag `spinnaker_python-*-cp312-*-win_amd64.whl` onto **`install-pyspin.bat`** (populates `pyspin\PySpin\` next to `wormspy.exe`).
+   - Copy `config\rig.example.toml` to `config\rig.toml` and fill in your camera serial numbers, trigger mode (`"hardware"` or `"software"`), Zaber COM ports, and `[stage.safe_range_um] z`.
+
+### Option B: Running from Source (`uv`)
 
 > **Platform support:** Windows (verified microscope rig) and macOS/Linux (development, offline review/analysis, and `--sim`). Requires **Python 3.11+**.
 
@@ -260,6 +273,11 @@ If you use WormsPy or any derivative in your research, please cite:
    uv run --no-sync wormspy
    ```
    *(Pass `--no-sync` so `uv` keeps the manually installed `spinnaker_python` wheel and extras.)*
+
+### Building the Windows `.exe` Bundle Locally
+
+- **MIT-clean release zip (drop-in `pyspin/`):** `powershell -ExecutionPolicy Bypass -File packaging/build_windows.ps1`
+- **Self-contained lab build (bundles `PySpin` from `.venv`):** `powershell -ExecutionPolicy Bypass -File packaging/build_windows.ps1 -BundlePySpin`
 
 See the **[User Guide](docs/user-guide.md)** for full step-by-step operation and tuning, and the **[Rig Bring-Up Checklist](docs/rework/rig-bringup.md)** for hardware verification.
 
